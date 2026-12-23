@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>CondMC - שאלה רב-ברירה עם חלק מותנה</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.9/MathJax.js?config=TeX-AMS_CHTML"></script>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 760px; margin: 1em auto; padding: 0 1em; color: #202124; }
+  .q { border: 1px solid #dadce0; border-radius: 8px; padding: 0.8em 1.2em; margin: 1.2em 0; background: #fff; }
+  .q h3 { margin: 0 0 0.4em; font-size: 15px; color: #5f6368; font-weight: normal; }
+  .formulas { direction: ltr; text-align: left; font: 13px monospace; color: #5f6368; margin-top: 0.8em; padding-top: 0.5em; border-top: 1px dashed #dadce0; }
+  .formulas input { width: 5em; font: inherit; margin: 0 0.2em; }
+  .cm-follow { margin-top: 0.5em; padding: 0.4em 0.8em; background: #f8f9fa; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h2>CondMC - שאלה רב-ברירה עם חלק מותנה</h2>
+<p>כל שאלה מחוברת לחלק של Formulas (השדות האפורים למטה מדמים את שדות התשובה; ב-Moodle הם מוסתרים).
+  <label><input type="checkbox" id="review"> מצב סקירה (אחרי הגשה)</label></p>
+
+<form id="quiz" action="javascript:void(0)">
+
+<!-- 1. Yes / No, and an example of two numbers after No -->
+<div class="q">
+  <h3>1. כן (0) / לא (1), ואחרי "לא" דוגמה נגדית בשני שדות - 3 ערכים</h3>
+  <div id="cm-1">
+    <p>האם הטענה הבאה נכונה תמיד?</p>
+    <p>אם \(|x| &gt; |y|\) אז \(x &gt; y\)</p>
+    <div class="cm-mc">
+      <div class="cm-option">כן</div>
+      <div class="cm-option">לא</div>
+    </div>
+    <div class="cm-follow" data-on="1">
+      <p>תנו דוגמה ל-x ול-y:</p>
+      <span dir="ltr">\(x=\) <span class="cm-field" data-label="x"></span> , \(y=\) <span class="cm-field" data-label="y"></span></span>
+    </div>
+  </div>
+  <div class="formulas" id="ans-1"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"></div>
+</div>
+
+<!-- 2. Three options in a random order; one follow for options 2 and 3 -->
+<div class="q">
+  <h3>2. שלוש אפשרויות בסדר אקראי (order: [2,0,1]), ההמשך מופיע לאפשרויות 1 ו-2 (data-on="1,2", מאפס) - 2 ערכים</h3>
+  <div id="cm-2">
+    <p>הפונקציה \(f(x)=x^2-4x\) בתחום \(x &gt; 0\):</p>
+    <div class="cm-mc">
+      <div class="cm-option">עולה בכל התחום</div>
+      <div class="cm-option">יורדת בכל התחום</div>
+      <div class="cm-option">יורדת ואחר כך עולה</div>
+    </div>
+    <div class="cm-follow" data-on="1,2">
+      <p>בעבור איזה ערך של x הפונקציה מקבלת את הערך הקטן ביותר בתחום?</p>
+      <span dir="ltr">\(x=\) <span class="cm-field" data-size="4"></span></span>
+    </div>
+  </div>
+  <div class="formulas" id="ans-2"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"></div>
+</div>
+
+<!-- 3. Two follows: after Yes a second choice, after No two fields -->
+<div class="q">
+  <h3>3. שני המשכים: אחרי "נכון" בחירה נוספת, אחרי "לא נכון" שני שדות - 4 ערכים</h3>
+  <div id="cm-3">
+    <p>סכום של שני מספרים אי-זוגיים הוא תמיד מספר זוגי.</p>
+    <div class="cm-mc">
+      <div class="cm-option">נכון</div>
+      <div class="cm-option">לא נכון</div>
+    </div>
+    <div class="cm-follow" data-on="0">
+      <p>איזה נימוק מתאים?</p>
+      <div class="cm-mc">
+        <div class="cm-option">\((2m+1)+(2n+1)=2(m+n+1)\)</div>
+        <div class="cm-option">\(3+5=8\)</div>
+        <div class="cm-option">כל מספר זוגי הוא סכום של שני מספרים אי-זוגיים</div>
+      </div>
+    </div>
+    <div class="cm-follow" data-on="1">
+      <p>תנו שני מספרים אי-זוגיים שסכומם אינו זוגי:</p>
+      <span dir="ltr">\(a=\) <span class="cm-field"></span> , \(b=\) <span class="cm-field"></span></span>
+    </div>
+  </div>
+  <div class="formulas" id="ans-3"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"></div>
+</div>
+
+<!-- 4. Arabic, with values of my own (data-v) and fill -1 -->
+<div class="q" lang="ar">
+  <h3>4. ערבית, ערכים משלי (data-v="10" / "20") ו-fill: 0 - 3 ערכים</h3>
+  <div id="cm-4">
+    <p>هل الادّعاء التالي صحيح دائمًا؟</p>
+    <p>إذا كان \(|x| &gt; |y|\) فإنّ \(x &gt; y\)</p>
+    <div class="cm-mc">
+      <div class="cm-option" data-v="10">نعم</div>
+      <div class="cm-option" data-v="20">لا</div>
+    </div>
+    <div class="cm-follow" data-on="1">
+      <p>أعطوا مثالًا لـ x ولـ y:</p>
+      <span dir="ltr">\(x=\) <span class="cm-field"></span> , \(y=\) <span class="cm-field"></span></span>
+    </div>
+  </div>
+  <div class="formulas" id="ans-4"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"></div>
+</div>
+
+<!-- 5. Saved answers, opened again (as after a reload) -->
+<div class="q">
+  <h3>5. תשובה שנשמרה ונפתחה שוב: [1, -5, 3]</h3>
+  <div id="cm-5">
+    <p>האם הטענה הבאה נכונה תמיד?</p>
+    <p>אם \(|x| &gt; |y|\) אז \(x &gt; y\)</p>
+    <div class="cm-mc">
+      <div class="cm-option">כן</div>
+      <div class="cm-option">לא</div>
+    </div>
+    <div class="cm-follow" data-on="1">
+      <p>תנו דוגמה ל-x ול-y:</p>
+      <span dir="ltr">\(x=\) <span class="cm-field"></span> , \(y=\) <span class="cm-field"></span></span>
+    </div>
+  </div>
+  <div class="formulas" id="ans-5"><input class="formulas_numerical_formula" value="1"><input class="formulas_numerical_formula" value="-5"><input class="formulas_numerical_formula" value="3"></div>
+</div>
+
+<!-- 6. A mistake in the HTML: the message shows in the question -->
+<div class="q">
+  <h3>6. טעות ב-HTML (אפשרות אחת בלבד): הודעה בשאלה</h3>
+  <div id="cm-6">
+    <div class="cm-mc"><div class="cm-option">כן</div></div>
+  </div>
+</div>
+
+</form>
+
+<script src="cond-mc.js"></script>
+<script>window.CondMC || document.write('<script src="https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.1.0"><\/script>');</script>
+<script src="../formulasPartC.js"></script>
+<script>
+  var review = location.hash === "#review";
+  document.getElementById("review").checked = review;
+  document.getElementById("review").addEventListener("change", function () {
+    location.hash = this.checked ? "review" : "";
+    location.reload();
+  });
+  document.getElementById("quiz").addEventListener("submit", function (e) { e.preventDefault(); alert("the form was submitted!"); });
+  if (review) document.querySelectorAll(".formulas input").forEach(function (i) { i.readOnly = true; });
+  /* what was answered is kept in sessionStorage, so the review mode (a reload) shows it, as Moodle would */
+  document.querySelectorAll(".formulas").forEach(function (d) {
+    d.querySelectorAll("input").forEach(function (inp, i) {
+      var key = d.id + "-" + i, v = sessionStorage.getItem(key);
+      if (v !== null && d.id !== "ans-5") inp.value = v;
+    });
+  });
+
+  /* exactly the Moodle snippet, with {mb} = k */
+  function question(k, extra) {
+    var p = new formulasPartC("ans-" + k, "numerical_formula");
+    var cfg = {
+      values: function (i) { return p.getDefaultValue(i, ""); },
+      submitted: p.isReadOnly(),
+      onChange: function (values) {
+        values.forEach(function (v, i) { p.setValue(i, v); sessionStorage.setItem("ans-" + k + "-" + i, v); });
+      }
+    };
+    for (var key in extra) cfg[key] = extra[key];
+    return CondMC.show("cm-" + k, cfg);
+  }
+  question(1);
+  question(2, {order: [2, 0, 1]});
+  question(3);
+  question(4, {fill: 0});
+  question(5);
+  CondMC.show("cm-6", {});     /* no Formulas fields: only the message */
+  window.__done = true;
+</script>
+</body>
+</html>

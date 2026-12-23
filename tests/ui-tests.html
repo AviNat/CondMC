@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8"><title>CondMC UI tests</title></head>
+<body>
+<!-- inside a form, as in Moodle: nothing may submit it -->
+<form id="quiz" action="javascript:void(0)">
+
+  <div id="cm-1">
+    <p>האם הטענה נכונה תמיד? אם |x| גדול מ-|y| אז x גדול מ-y</p>
+    <div class="cm-mc"><div class="cm-option">כן</div><div class="cm-option">לא</div></div>
+    <div class="cm-follow" data-on="1">x = <span class="cm-field" data-label="x"></span> , y = <span class="cm-field"></span></div>
+  </div>
+  <span id="ans-1"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"><input class="formulas_numerical_formula"></span>
+
+  <div id="cm-2">
+    <div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div><div class="cm-option">c</div></div>
+    <div class="cm-follow" data-on="1,2"><span class="cm-field" data-size="3"></span></div>
+  </div>
+
+  <div id="cm-3">
+    <div class="cm-mc"><div class="cm-option">נכון</div><div class="cm-option">לא נכון</div></div>
+    <div class="cm-follow" data-on="0"><div class="cm-mc" data-order="[1, 2, 0]"><div class="cm-option">r1</div><div class="cm-option">r2</div><div class="cm-option">r3</div></div></div>
+    <div class="cm-follow" data-on="1">a = <span class="cm-field"></span> b = <span class="cm-field"></span></div>
+  </div>
+
+  <div id="cm-4">
+    <div class="cm-mc"><div class="cm-option" data-v="10">yes</div><div class="cm-option" data-v="20">no</div></div>
+    <div class="cm-follow" data-on="1"><span class="cm-field"></span></div>
+  </div>
+
+  <!-- saved and submitted -->
+  <div id="cm-5">
+    <div class="cm-mc"><div class="cm-option">כן</div><div class="cm-option">לא</div></div>
+    <div class="cm-follow" data-on="1"><span class="cm-field"></span><span class="cm-field"></span></div>
+  </div>
+  <span id="ans-5"><input class="formulas_numerical_formula" readonly value="1"><input class="formulas_numerical_formula" readonly value="-5"><input class="formulas_numerical_formula" readonly value="3"></span>
+
+  <!-- 0.2.0: field types -->
+  <div id="cm-7">
+    <div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div>
+    <div class="cm-follow" data-on="1">
+      <span class="cm-field" data-type="number"></span>
+      <span class="cm-field" data-type="numeric"></span>
+      <span class="cm-field" data-type="formula"></span>
+      <span class="cm-field"></span>
+    </div>
+  </div>
+  <div id="cm-8"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div>
+    <div class="cm-follow" data-on="1"><span class="cm-field"></span><span class="cm-field" data-type="numeric"></span></div></div>
+  <div id="bad-6"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div>
+    <div class="cm-follow" data-on="1"><span class="cm-field" data-type="text"></span></div></div>
+
+  <div id="bad-1"><div class="cm-mc"><div class="cm-option">only one</div></div></div>
+  <div id="bad-2"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div><div class="cm-follow" data-on="2"></div></div>
+  <div id="bad-3"><p>no choice at all</p></div>
+  <div id="cm-6"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div><div class="cm-option">c</div></div></div>
+  <div id="bad-5"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div></div>
+  <div id="bad-4"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div></div>
+</form>
+<pre id="out"></pre>
+<script src="../cond-mc.js"></script>
+<script src="/formulasPartC.js"></script>
+<script>
+var submits = 0, calls = {};
+document.getElementById("quiz").addEventListener("submit", function (e) { submits++; e.preventDefault(); });
+
+/* the README snippet, with {mb} = k */
+function question(k, extra) {
+  calls[k] = [];
+  var p = document.getElementById("ans-" + k) ? new formulasPartC("ans-" + k, "numerical_formula") : null;
+  var cfg = {
+    values: p ? function (i) { return p.getDefaultValue(i, ""); } : undefined,
+    submitted: p ? p.isReadOnly() : false,
+    onChange: function (values, s) {
+      calls[k].push([values, s]);
+      if (p) values.forEach(function (v, i) { p.setValue(i, v); });
+    }
+  };
+  for (var key in extra) cfg[key] = extra[key];
+  return CondMC.show("cm-" + k, cfg);
+}
+
+var lines = [], passed = 0, failed = 0;
+function ok(name, cond, extra) {
+  if (cond) passed++; else failed++;
+  lines.push((cond ? "ok   " : "FAIL ") + name + (extra !== undefined ? "  " + JSON.stringify(extra) : ""));
+}
+function opt(k, n) { return document.querySelectorAll("#cm-" + k + " > .cm-mc > .cm-option")[n - 1]; }
+function follow(k, n) { return document.querySelectorAll("#cm-" + k + " .cm-follow")[n - 1]; }
+function fields(k) { return document.querySelectorAll("#cm-" + k + " .cm-field input"); }
+function type(inp, text) { inp.value = text; inp.dispatchEvent(new Event("input", {bubbles: true})); }
+function last(k) { var c = calls[k]; return c.length ? JSON.stringify(c[c.length - 1][0]) : "none"; }
+var f1 = document.querySelectorAll("#ans-1 input");
+function vals1() { return [f1[0].value, f1[1].value, f1[2].value].join("|"); }
+var hidden = function (el) { return el.style.display === "none"; };
+
+var q1 = question(1), q2 = question(2), q3 = question(3), q4 = question(4, {fill: 0}), q5 = question(5);
+
+/* 1. yes / no with two fields */
+ok("count: 1 + the fields", q1.count === 3 && q2.count === 2 && q3.count === 4, [q1.count, q2.count, q3.count]);
+ok("at start: nothing chosen, the follow hidden, no call", hidden(follow(1, 1)) && calls[1].length === 0 && vals1() === "||");
+ok("radios, one name per group, unique on the page",
+  document.querySelectorAll("#cm-1 input[type=radio]").length === 2 &&
+  document.querySelector("#cm-1 input[type=radio]").name !== document.querySelector("#cm-2 input[type=radio]").name);
+opt(1, 1).click();
+ok("Yes = 0, hidden fields -1: [0, -1, -1], the follow stays hidden", last(1) === "[0,-1,-1]" && hidden(follow(1, 1)) && vals1() === "0|-1|-1", [last(1), vals1()]);
+ok("Yes: its radio is checked", opt(1, 1).querySelector("input").checked);
+opt(1, 1).click();
+ok("the same option again: no new call", calls[1].length === 1);
+opt(1, 2).click();
+ok("No = 1: the follow shows, its fields empty: [1, '', '']", !hidden(follow(1, 1)) && last(1) === '[1,"",""]' && vals1() === "1||", [last(1)]);
+type(fields(1)[0], " −5 ");
+ok("typing: the value cleaned (− to -, spaces)", last(1) === '[1,"-5",""]', last(1));
+type(fields(1)[1], "3");
+ok("both fields: [1, -5, 3] in the Formulas fields", vals1() === "1|-5|3", vals1());
+ok("a field has its aria-label and is ltr", fields(1)[0].getAttribute("aria-label") === "x" && fields(1)[0].getAttribute("dir") === "ltr");
+var ev = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+fields(1)[0].dispatchEvent(ev);
+ok("Enter in a field does not submit", ev.defaultPrevented && submits === 0);
+opt(1, 1).click();
+ok("back to Yes: hidden and emptied, [0, -1, -1]", hidden(follow(1, 1)) && fields(1)[0].value === "" && last(1) === "[0,-1,-1]");
+opt(1, 2).click();
+ok("No again: the fields are empty (as after a reload)", last(1) === '[1,"",""]');
+opt(1, 2).querySelector("input").click();
+ok("a click on the chosen radio: no call", calls[1].length === 6, calls[1].length);
+opt(1, 1).querySelector("input").click();
+ok("a click on another radio itself: one call, not two", calls[1].length === 7 && last(1) === "[0,-1,-1]", calls[1].length);
+opt(1, 2).click();
+
+/* 2. a follow for two options, the order */
+opt(2, 3).click();
+ok("the third option (2) shows the follow of '1,2'", !hidden(follow(2, 1)) && last(2) === '[2,""]', last(2));
+opt(2, 1).click();
+ok("the first option (0) hides it: [0, -1]", hidden(follow(2, 1)) && last(2) === "[0,-1]");
+ok("a field's width from data-size", fields(2)[0].style.width === "4ch");
+
+/* 3. two follows, a second choice with data-order */
+var inner = document.querySelectorAll("#cm-3 .cm-follow .cm-option");
+ok("data-order (a Formulas list): r2, r3, r1", inner[0].textContent === "r2" && inner[1].textContent === "r3" && inner[2].textContent === "r1",
+  [inner[0].textContent, inner[1].textContent, inner[2].textContent]);
+opt(3, 1).click();
+ok("True: the inner choice empty, the other follow filled: [0, '', -1, -1]", last(3) === '[0,"",-1,-1]' && !hidden(follow(3, 1)) && hidden(follow(3, 2)), last(3));
+inner[0].click();
+ok("the inner choice keeps its option number (r2 = 1)", last(3) === "[0,1,-1,-1]", last(3));
+ok("state: choice and the shown follows", JSON.stringify(calls[3][calls[3].length - 1][1]) === '{"choice":0,"shown":[0]}');
+opt(3, 2).click();
+type(fields(3)[1], "7");
+ok("False: [1, -1, '', 7]", last(3) === '[1,-1,"","7"]', last(3));
+ok("the inner choice was cleared", !inner[0].querySelector("input").checked);
+
+/* 4. data-v and fill */
+opt(4, 1).click();
+ok("data-v and fill 0: [10, 0]", last(4) === "[10,0]", last(4));
+q4.setValues(["20", "1/2"]);
+ok("setValues: the option with value 20, the field", opt(4, 2).querySelector("input").checked && fields(4)[0].value === "1/2" && !hidden(follow(4, 1)));
+
+/* 5. restored and submitted */
+ok("restored from the Formulas fields, no call", opt(5, 2).querySelector("input").checked && fields(5)[0].value === "-5" && fields(5)[1].value === "3" && calls[5].length === 0);
+ok("review: radios disabled, fields read-only", opt(5, 1).querySelector("input").disabled && fields(5)[0].readOnly);
+opt(5, 1).click();
+ok("review: a click changes nothing", calls[5].length === 0 && opt(5, 2).querySelector("input").checked && !hidden(follow(5, 1)));
+
+/* mistakes */
+var b1 = CondMC.show("bad-1", {}), b2 = CondMC.show("bad-2", {}), b3 = CondMC.show("bad-3", {});
+ok("a mistake: null and a message in the question",
+  b1 === null && b2 === null && b3 === null &&
+  /2 or more/.test(document.getElementById("bad-1").textContent) && /data-on/.test(document.getElementById("bad-2").textContent) &&
+  /one cm-mc/.test(document.getElementById("bad-3").textContent));
+ok("a wrong order: null and a message", CondMC.show("bad-4", {order: [1, 1]}) === null && /order/.test(document.getElementById("bad-4").textContent));
+ok("order is zero based: 2 is out of range for 2 options", CondMC.show("bad-5", {order: [0, 2]}) === null);
+calls[6] = [];
+var q6 = CondMC.show("cm-6", {order: "2,0,1", onChange: function (v) { calls[6].push([v]); }});
+var shown6 = Array.prototype.map.call(document.querySelectorAll("#cm-6 .cm-option"), function (o) { return o.textContent; }).join("");
+ok("order as the string from Formulas' join, '2,0,1': c, a, b", shown6 === "cab", shown6);
+document.querySelectorAll("#cm-6 .cm-option")[0].click();
+ok("the first shown (c) still has its own value 2", last(6) === "[2]", last(6));
+ok("no element: null", CondMC.show("nothing", {}) === null);
+/* 0.2.0: the types */
+var CASES = {
+  number: [["-2.5", 1], ["3e4", 1], [".5", 1], ["+7", 1], ["1/2", 0], ["2+3", 0], ["x", 0], ["--2", 0], ["2.5.1", 0], ["1 000", 0], ["- 4", 1], ["", 1]],
+  numeric: [["3/4", 1], ["2^3+1", 1], ["2**3", 1], ["-(2+3)*4", 1], ["2(3+1)", 1], ["(1+2)(3-1)", 1], ["2×3÷4", 1], ["−5", 1],
+    ["sqrt(2)", 0], ["pi", 0], ["2x", 0], ["2+", 0], ["(2+3", 0], ["2+3)", 0], ["*2", 0], ["2 3", 0], ["2 + 3", 1]],
+  numerical_formula: [["sqrt(2)", 1], ["sin(pi/6)", 1], ["2pi", 1], ["3sqrt(2)", 1], ["abs(-3)+ln(2)", 1], ["exp(1)^2", 1],
+    ["sqrt2", 0], ["x+1", 0], ["sin()", 0], ["pi(2)", 1], ["foo(2)", 0]],
+  algebraic_formula: [["2x+1", 1], ["a*b^2", 1], ["(a+1)(a-1)", 1], ["x^2-2xy+y^2", 1], ["sqrt(x)+sin(2t)", 1], ["-x", 1],
+    ["x=1", 0], ["2x+", 0], ["x$", 0], ["xy/z", 1]]
+};
+Object.keys(CASES).forEach(function (t) {
+  var wrong = CASES[t].filter(function (c) { return CondMC.check(c[0], t) !== !!c[1]; }).map(function (c) { return c[0]; });
+  ok("check " + t + ": " + CASES[t].length + " cases", wrong.length === 0, wrong);
+});
+ok("check: short names and no type", CondMC.check("2x", "algebraic") && !CondMC.check("2x", "formula") && CondMC.check("anything", ""));
+
+calls[7] = [];
+var q7 = CondMC.show("cm-7", {onChange: function (v) { calls[7].push([v]); }});
+opt(7, 2).click();
+var f7 = fields(7);
+type(f7[0], "1/2");
+ok("number field with 1/2: red, a message, value ''", f7[0].getAttribute("aria-invalid") === "true" && /מספר/.test(f7[0].title) &&
+  f7[0].parentNode.querySelector("span").style.display !== "none" && last(7) === '[1,"","","",""]', last(7));
+type(f7[0], "0.5");
+ok("number field with 0.5: fine, the value passes", !f7[0].hasAttribute("aria-invalid") && f7[0].parentNode.querySelector("span").style.display === "none" && last(7) === '[1,"0.5","","",""]', last(7));
+type(f7[1], "2x");
+type(f7[2], "sqrt(2)");
+type(f7[3], "x$");
+ok("numeric 2x: ''; formula sqrt(2) passes; a field without a type is not checked", last(7) === '[1,"0.5","","sqrt(2)","x$"]', last(7));
+opt(7, 1).click();
+opt(7, 2).click();
+ok("hidden and shown again: empty and no red frame", f7[1].value === "" && !f7[1].hasAttribute("aria-invalid"));
+q7.setValues([1, "abc", "", "", ""]);
+ok("setValues marks a saved text that does not fit", f7[0].getAttribute("aria-invalid") === "true");
+calls[8] = [];
+CondMC.show("cm-8", {type: "number", lang: "en", onChange: function (v) { calls[8].push([v]); }});
+opt(8, 2).click();
+type(fields(8)[0], "2+1");
+type(fields(8)[1], "2+1");
+ok("options.type for every field; data-type wins; lang en", last(8) === '[1,"","2+1"]' && fields(8)[0].title === "Write a number only", last(8));
+ok("an unknown data-type: null and a message", CondMC.show("bad-6", {}) === null && /data-type/.test(document.getElementById("bad-6").textContent));
+ok("version", CondMC.version === "0.2.0");
+ok("nothing submitted", submits === 0);
+
+window.__result = {passed: passed, failed: failed, lines: lines};
+document.getElementById("out").textContent = lines.join("\n") + "\npassed " + passed + ", failed " + failed;
+window.__done = true;
+</script>
+</body>
+</html>

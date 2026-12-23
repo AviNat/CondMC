@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CondMC builder tests</title>
+<!-- node tests/run-page.mjs tests/builder-tests.html : drives cond-mc-builder.html in a frame -->
+</head>
+<body>
+<pre id="out"></pre>
+<iframe id="b" style="width:1300px;height:900px"></iframe>
+<script>
+var lines = [], passed = 0, failed = 0;
+function ok(cond, name, extra) {
+    if (cond) passed++; else failed++;
+    lines.push((cond ? "ok   " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra)));
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+async function until(fn, ms) {
+    var t0 = Date.now();
+    while (Date.now() - t0 < (ms || 8000)) { try { if (fn()) return true; } catch (e) { /* not yet */ } await sleep(100); }
+    return false;
+}
+var B, W;
+function prev() { return B.getElementById("preview").contentDocument; }
+function pf() { return Array.prototype.map.call(prev().querySelectorAll(".pf input"), function (i) { return i.value; }); }
+function optionByText(t) {
+    return Array.prototype.filter.call(prev().querySelectorAll(".cm-option"), function (o) { return o.textContent.indexOf(t) !== -1; })[0];
+}
+async function reloadPreview() {
+    W.builder.refresh();
+    await sleep(200);
+    return until(function () { return prev().querySelector(".cm-option input[type=radio]") || prev().getElementById("pfErr").textContent; });
+}
+function type(inp, v) { inp.value = v; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+
+(async function () {
+    localStorage.removeItem("condmcFormulasBuilder.settings");
+    var fr = document.getElementById("b");
+    fr.src = "../cond-mc-builder.html";
+    await new Promise(function (r) { fr.onload = r; });
+    W = fr.contentWindow; B = fr.contentDocument;
+    await until(function () { return prev() && prev().querySelector(".cm-option input"); });
+
+    /* 1. the default: yes / no, after no x and y */
+    var code = B.getElementById("code").value;
+    ok(code.indexOf('<span id="cmans1-{mb}" style="display:none;">{_0}{_1}{_2}</span>') !== -1, "default: 3 answers in the hidden span");
+    ok(/<div class="cm-follow" data-on="1">/.test(code), "default: follow-up on option 2 (data-on 1)");
+    ok((code.match(/class="cm-field" data-type="numeric"/g) || []).length === 2, "default: two numeric fields");
+    ok(code.indexOf('<span class="multilang" lang="he">[אפשרות 1]</span><span class="multilang" lang="ar">[الإمكانية 1]</span>') !== -1, "default: multilang placeholders");
+    var scripts = code.match(/<script>[\s\S]*?<\/script>/g);
+    ok(scripts.length === 1 && !/[<>&]/.test(scripts[0].replace(/^<script>|<\/script>$/g, "")), "default: the script has no < > &");
+    ok(code.indexOf('new formulasPartC("cmans1-{mb}", "numeric")') !== -1, "default: part type numeric (auto)");
+    ok((code.match(/\{_\d+\}/g) || []).length === 3, "default: each placeholder once");
+    ok(B.getElementById("warn").textContent === "", "default: no warnings", B.getElementById("warn").textContent);
+    ok(W.builder.modelAnswer(W.builder.build()).text === "[1, ?, ?]", "default: model answer [1, ?, ?]", W.builder.modelAnswer(W.builder.build()).text);
+
+    /* 2. the preview works as in Moodle */
+    ok(JSON.stringify(pf()) === '["","",""]', "preview: empty at start", pf());
+    var follow = prev().querySelector(".cm-follow");
+    ok(follow.style.display === "none", "preview: follow-up hidden at start");
+    optionByText("[אפשרות 2]").click();
+    ok(JSON.stringify(pf()) === '["1","",""]', "preview: option 2 -> [1, '', '']", pf());
+    ok(follow.style.display !== "none", "preview: follow-up shown");
+    var inputs = follow.querySelectorAll(".cm-field input");
+    type(inputs[0], "-3");
+    type(inputs[1], "2x");
+    ok(JSON.stringify(pf()) === '["1","-3",""]', "preview: numeric field rejects 2x", pf());
+    ok(inputs[1].getAttribute("aria-invalid") === "true", "preview: 2x marked");
+    type(inputs[1], "-5");
+    optionByText("[אפשרות 1]").click();
+    ok(JSON.stringify(pf()) === '["0","-1","-1"]', "preview: option 1 hides -> -1", pf());
+    optionByText("[אפשרות 2]").click();
+    type(inputs[0], "-3"); type(inputs[1], "-5");
+
+    /* 3. keep the answer across a change that keeps the layout */
+    W.builder.state.questionText = false;
+    await reloadPreview();
+    ok(JSON.stringify(pf()) === '["1","-3","-5"]', "keep: values read back after a refresh", pf());
+    ok(prev().querySelectorAll(".cm-field input")[1].value === "-5", "keep: the field shows the saved value");
+
+    /* 4. model answer with the answers set */
+    W.builder.state.follows[0].items[0].answer = "-3";
+    W.builder.state.follows[0].items[1].answer = "-5";
+    ok(W.builder.modelAnswer(W.builder.build()).text === "[1, -3, -5]", "model answer [1, -3, -5]", W.builder.modelAnswer(W.builder.build()).text);
+    W.builder.state.correct = "0";
+    ok(W.builder.modelAnswer(W.builder.build()).text === "[0, -1, -1]", "model answer for option 1: hidden fields -1");
+
+    /* 5. a larger question: 3 options shuffled, a choice (shuffled) after option 1, an algebraic field after 2 or 3 */
+    W.builder.load({
+        partNo: 2, firstField: 1, partType: "auto", fill: -1, lang: "he", questionText: true, oneLine: true, nOptions: 3,
+        shuffle: true, correct: "2", libraryUrl: "https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.2.0",
+        follows: [
+            { on: [0], items: [{ kind: "mc", n: 3, shuffle: true, correct: "1" }] },
+            { on: [1, 2], items: [{ kind: "field", name: "f(x)", type: "algebraic_formula", size: 12, answer: "2x+1" },
+                { kind: "field", name: "", type: "number", size: 5, answer: "" }] }]
+    });
+    await reloadPreview();
+    code = B.getElementById("code").value;
+    var built = W.builder.build();
+    ok(built.type === "algebraic_formula", "big: auto type is algebraic formula");
+    ok(code.indexOf('{_1}{_2}{_3}{_4}') !== -1 && code.indexOf("{_0}") === -1, "big: placeholders from {_1}");
+    ok(code.indexOf('<div class="cm-mc" data-order="{ordS2}">') !== -1, "big: main choice shuffled with {ordS2}");
+    ok(code.indexOf('<div class="cm-mc" data-order="{ordS2c2}">') !== -1, "big: inner choice shuffled with {ordS2c2}");
+    ok(code.indexOf('data-on="1,2"') !== -1, "big: follow-up on options 2 or 3");
+    ok(code.indexOf('\\(f(x)=\\) <span class="cm-field" data-type="algebraic_formula" data-size="12" data-label="f(x)">___</span>') !== -1, "big: named field with size");
+    ok(code.indexOf('[שאלת הבחירה 2]') !== -1 && code.indexOf('[אפשרות 2.3]') !== -1 && code.indexOf("multilang") === -1, "big: Hebrew placeholders only");
+    var st = B.getElementById("settings").textContent;
+    ok(st.indexOf("ord2 = shuffle([0,1,2]);") !== -1 && st.indexOf('ordS2c2 = join(",", ord2c2[0], ord2c2[1], ord2c2[2]);') !== -1, "big: random and global variables", st);
+    ok(W.builder.modelAnswer(built).text === '["2", "-1", "2x+1", ?]', "big: model answer quoted for algebraic", W.builder.modelAnswer(built).text);
+    ok(B.getElementById("warn").textContent === "", "big: no warnings", B.getElementById("warn").textContent);
+    ok(prev().getElementById("pfErr").textContent === "", "big: no error in the preview", prev().getElementById("pfErr").textContent);
+    ok(JSON.stringify(pf()) === '["","","",""]', "big: empty at start", pf());
+    optionByText("[אפשרות 1]").click();
+    ok(JSON.stringify(pf()) === '["0","","-1","-1"]', "big: option 1 -> the inner choice is open", pf());
+    optionByText("[אפשרות 2.2]").click();
+    ok(JSON.stringify(pf()) === '["0","1","-1","-1"]', "big: inner option 2 -> 1", pf());
+    optionByText("[אפשרות 3]").click();
+    var f2 = prev().querySelectorAll(".cm-follow")[1].querySelectorAll(".cm-field input");
+    type(f2[0], "2x+1"); type(f2[1], "4.5");
+    ok(JSON.stringify(pf()) === '["2","-1","2x+1","4.5"]', "big: option 3 -> the fields", pf());
+    var main = prev().querySelector(".cm-mc");
+    var shown = Array.prototype.map.call(main.querySelectorAll(".cm-option"), function (o) { return o.textContent.trim(); }).sort();
+    ok(JSON.stringify(shown) === JSON.stringify(["[אפשרות 1]", "[אפשרות 2]", "[אפשרות 3]"]), "big: the shuffled options are all there", shown);
+
+    /* 6. review */
+    B.getElementById("readOnlyPreview").checked = true;
+    await reloadPreview();
+    var radios = prev().querySelectorAll(".cm-option input[type=radio]");
+    ok(radios.length && Array.prototype.every.call(radios, function (r) { return r.disabled; }), "review: radios disabled");
+    ok(JSON.stringify(pf()) === '["2","-1","2x+1","4.5"]', "review: values kept", pf());
+    B.getElementById("readOnlyPreview").checked = false;
+
+    /* 7. warnings: a follow-up never shown, a field wider than the part */
+    W.builder.state.follows[0].on = [];
+    W.builder.state.partType = "numeric";
+    W.builder.refresh();
+    var warn = B.getElementById("warn").textContent;
+    ok(warn.indexOf("Follow-up 1 is never shown") !== -1, "warn: never shown");
+    ok(warn.indexOf("wider than the part's numeric") !== -1, "warn: field wider than the part", warn);
+
+    /* 8. a name with < > & is escaped in the HTML and kept out of the script */
+    W.builder.load(null);
+    W.builder.state.follows[0].items[0].name = "a<b&*/";
+    W.builder.refresh();
+    code = B.getElementById("code").value;
+    var sc = code.match(/<script>([\s\S]*?)<\/script>/)[1];
+    ok(!/[<>&]/.test(sc) && sc.indexOf("*/ ") === -1, "name: the script stays clean");
+    ok(code.indexOf('data-label="a&lt;b&amp;*/"') !== -1, "name: escaped in the attribute");
+    ok(B.getElementById("warn").textContent === "", "name: no warnings", B.getElementById("warn").textContent);
+
+    /* 9. one follow-up with a field, a choice and another field */
+    W.builder.load({ nOptions: 2, correct: "1", lang: "en", follows: [{ on: [1], items: [
+        { kind: "field", name: "x", type: "numeric", size: 5, answer: "3" },
+        { kind: "mc", n: 3, shuffle: false, correct: "2" },
+        { kind: "field", name: "y", type: "numeric", size: 5, answer: "4" }] }] });
+    await reloadPreview();
+    code = B.getElementById("code").value;
+    var iF = code.indexOf('data-label="x"'), iC = code.indexOf("[Option 2.1]"), iY = code.indexOf('data-label="y"');
+    ok(iF !== -1 && iF < iC && iC < iY, "mixed: field, choice, field in this order");
+    ok(code.indexOf("{_0}{_1}{_2}{_3}") !== -1, "mixed: 4 answers");
+    ok(W.builder.modelAnswer(W.builder.build()).text === "[1, 3, 2, 4]", "mixed: model answer [1, 3, 2, 4]", W.builder.modelAnswer(W.builder.build()).text);
+    optionByText("[Option 2]").click();
+    var mf = prev().querySelectorAll(".cm-follow .cm-field input");
+    type(mf[0], "3");
+    optionByText("[Option 2.3]").click();
+    type(mf[1], "4");
+    ok(JSON.stringify(pf()) === '["1","3","2","4"]', "mixed: values [1, 3, 2, 4]", pf());
+    optionByText("[Option 1]").click();
+    ok(JSON.stringify(pf()) === '["0","-1","-1","-1"]', "mixed: option 1 hides all three", pf());
+
+    W.builder.load(null);
+    W.builder.refresh();
+    document.getElementById("out").textContent = lines.join("\n");
+    window.__result = { passed: passed, failed: failed, lines: lines };
+    window.__done = true;
+})().catch(function (e) {
+    lines.push("FAIL exception " + e.message);
+    window.__result = { passed: passed, failed: failed + 1, lines: lines };
+    window.__done = true;
+});
+</script>
+</body>
+</html>

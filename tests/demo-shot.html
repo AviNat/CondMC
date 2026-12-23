@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8"><title>CondMC demo shot</title></head>
+<body style="margin:0">
+<!-- SHOT=x.png FULL=1 node tests/run-page.mjs tests/demo-shot.html: the demo after some clicks -->
+<iframe id="f" src="../cond-mc-demo.html" style="width:820px;height:1900px;border:0"></iframe>
+<script>
+var f = document.getElementById("f");
+f.onload = function () {
+  var d = f.contentDocument;
+  function opt(k, n) { return d.querySelectorAll("#cm-" + k + " > .cm-mc > .cm-option")[n - 1]; }
+  function type(k, i, t) { var inp = d.querySelectorAll("#cm-" + k + " .cm-field input")[i]; inp.value = t; inp.dispatchEvent(new Event("input")); }
+  setTimeout(function () {
+    opt(1, 2).click(); type(1, 0, "-5");
+    opt(2, 3).click();
+    opt(3, 1).click(); d.querySelectorAll("#cm-3 .cm-follow .cm-option")[0].click();
+    opt(4, 2).click(); type(4, 0, "-4"); type(4, 1, "1");
+    setTimeout(function () { window.__result = {passed: 1, failed: 0, lines: []}; window.__done = true; }, 1500);
+  }, 2500);
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CondMC Formulas builder</title>
+<!--
+  CondMC Formulas builder (2026-12-23).
+  The teacher sets the question's structure: the first choice's options, the follow-ups (which option opens each one)
+  and what each follow-up holds (fields and a second choice). The page writes the code for the Formulas part's text:
+  the HTML skeleton with bracketed placeholder texts ([Option 1], [Follow-up text 1] ...) that the teacher replaces in
+  Moodle's editor, the hidden span with the part's answers, and the script that connects CondMC with them
+  through formulasPartC. It also gives the part's settings: the answer type, the number of answers, the model answer,
+  and the variables for a shuffled choice.
+  The preview runs exactly that code in a frame, against fake Formulas fields that stay visible.
+  Moodle escapes < > and & inside a script, so the generated script has none (the builder checks it).
+-->
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f8; color: #222; }
+  header { background: #2b4a6f; color: #fff; padding: 10px 18px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header span { font-size: 13px; opacity: .85; }
+  main { display: flex; gap: 16px; padding: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .col { background: #fff; border: 1px solid #d5dbe1; border-radius: 6px; padding: 12px 14px; }
+  #formCol { width: 470px; }
+  #outCol { flex: 1; min-width: 480px; }
+  fieldset { border: 1px solid #d5dbe1; border-radius: 5px; margin: 0 0 10px; padding: 6px 10px 8px; }
+  fieldset.follow { background: #f8fafc; }
+  legend { font-weight: bold; font-size: 14px; color: #2b4a6f; }
+  label { display: block; font-size: 13px; margin: 5px 0; }
+  label.inline { display: inline-block; margin-right: 12px; }
+  input[type=text], input[type=number], select { font-size: 13px; padding: 2px 4px; }
+  input[type=text].wide { width: 100%; box-sizing: border-box; }
+  .hint { font-size: 12px; color: #666; margin: 2px 0 4px; }
+  h2 { font-size: 16px; margin: 14px 0 8px; color: #2b4a6f; }
+  h2:first-child { margin-top: 4px; }
+  #preview { width: 100%; height: 360px; border: 1px solid #ccd; border-radius: 4px; background: #fff; }
+  textarea { width: 100%; box-sizing: border-box; height: 300px; font-family: Consolas, monospace; font-size: 12px; direction: ltr; }
+  textarea.small { height: 70px; }
+  table.fields { border-collapse: collapse; font-size: 13px; margin: 4px 0 10px; }
+  table.fields td, table.fields th { border: 1px solid #ccd; padding: 3px 8px; text-align: left; vertical-align: top; }
+  table.fields th { background: #eef2f6; }
+  button { font-size: 13px; padding: 4px 12px; cursor: pointer; }
+  button.small { font-size: 12px; padding: 1px 7px; }
+  #warn { color: #b00020; font-size: 13px; font-weight: bold; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .item { border-top: 1px dashed #ccd; padding: 5px 0; font-size: 13px; }
+  .item b { color: #2b4a6f; }
+  .item .row { gap: 6px; margin: 3px 0; }
+  .settings td:first-child { font-weight: bold; white-space: nowrap; }
+  code { background: #eef2f6; padding: 0 3px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CondMC Formulas builder</h1>
+  <span>A multiple-choice question whose option opens a second part. Set the structure, try it, copy the code into the Formulas part's text, then write the texts in Moodle's editor.</span>
+</header>
+<main>
+<div id="formCol" class="col">
+  <fieldset>
+    <legend>The part</legend>
+    <label>Part number <input type="number" id="partNo" min="1" max="20" value="1" style="width:50px"></label>
+    <div class="hint">Used in the ids (cm1-{mb}) and the variable names, so several parts of one question don't clash.</div>
+    <label>First answer of the part {_<input type="number" id="firstField" min="0" max="30" value="0" style="width:40px">}</label>
+    <div class="hint">0 unless the part has other answers before these.</div>
+    <label>Answer type of the part
+      <select id="partType">
+        <option value="auto">automatic - the widest type of the fields</option>
+        <option value="number">number</option>
+        <option value="numeric">numeric</option>
+        <option value="numerical_formula">numerical formula</option>
+        <option value="algebraic_formula">algebraic formula</option>
+      </select></label>
+    <div class="hint">All the answers of a part share its type, so it must hold every field's type.</div>
+    <label>Value of a hidden field <input type="number" id="fill" value="-1" style="width:60px"></label>
+    <div class="hint">What a field or choice of a follow-up that is not shown sends to Formulas (not 0: 0 is a first option).</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Placeholder texts</legend>
+    <label>Language
+      <select id="lang">
+        <option value="multi">Hebrew + Arabic (multilang)</option>
+        <option value="he">Hebrew</option>
+        <option value="ar">Arabic</option>
+        <option value="en">English</option>
+      </select></label>
+    <label class="inline"><input type="checkbox" id="questionText"> a paragraph for the question</label>
+    <label class="inline"><input type="checkbox" id="oneLine"> a follow-up's fields on one line</label>
+    <div class="hint">The code holds texts such as [Option 1]: replace them in the editor. A field shows as ___ in the editor (keep it: an empty span would be removed).</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>The first choice</legend>
+    <label>Options <input type="number" id="nOptions" min="2" max="8" value="2" style="width:50px"></label>
+    <label class="inline"><input type="checkbox" id="shuffle"> shuffle the options (random variables, below)</label>
+    <label>Correct option <select id="correct"></select></label>
+    <div class="hint">Only for the model answer. The options are numbered from 1 here; Formulas gets 0 for option 1, 1 for option 2...</div>
+  </fieldset>
+
+  <div id="follows"></div>
+  <div class="row" style="margin-bottom:10px">
+    <button type="button" id="addFollow">+ follow-up</button>
+  </div>
+
+  <fieldset>
+    <legend>Loading</legend>
+    <label>Library <input type="text" id="libraryUrl" class="wide"></label>
+  </fieldset>
+  <div class="row">
+    <button type="button" id="resetBtn">Default settings (the yes / no + example question)</button>
+  </div>
+</div>
+
+<div id="outCol" class="col">
+  <h2>Try it</h2>
+  <div class="row">
+    <label class="inline">Preview language
+      <select id="previewLang"><option value="he">Hebrew</option><option value="ar">Arabic</option><option value="en">English</option></select></label>
+    <label class="inline"><input type="checkbox" id="keepAnswer" checked> keep the answer when the settings change (tests reading it back)</label>
+    <label class="inline"><input type="checkbox" id="readOnlyPreview"> as after submit (review)</label>
+    <button type="button" id="reloadBtn">Reload (shuffles again)</button>
+  </div>
+  <iframe id="preview" title="preview"></iframe>
+  <div class="hint">The grey boxes are the part's answer fields (hidden in Moodle). The preview uses cond-mc.js next to this page, else the library address.</div>
+
+  <h2>The part's answers</h2>
+  <table class="fields" id="fieldTable"></table>
+
+  <h2>Formulas part settings</h2>
+  <table class="fields settings" id="settings"></table>
+
+  <h2>Code for the part's text</h2>
+  <div id="warn"></div>
+  <div class="row">
+    <button type="button" id="copyBtn">Copy</button><span id="copyMsg" class="hint"></span>
+  </div>
+  <textarea id="code" readonly spellcheck="false"></textarea>
+  <div class="hint">Paste it with the editor's HTML (source) view, then replace the [ ... ] texts. Keep the classes (cm-mc, cm-option, cm-follow, cm-field): they mark the parts.</div>
+</div>
+</main>
+
+<script>
+/* formulasPartC as the user's Moodle has it (js code\formulasPartC.js) - only for the preview frame */
+var FORMULAS_PART_C = [
+"class formulasPartC {",
+"    constructor(partName, partType) { this.name = partName; this.type = partType;",
+"        this.fields = [...document.getElementById(this.name).getElementsByClassName('formulas_' + this.type)]; }",
+"    getValue(id = 0) { return this.fields[id].value; }",
+"    getDefaultValue(id, defVal) { const val = this.fields[id].value; return val == '' ? defVal : val; }",
+"    setValue(id, val) { this.fields[id].value = val; }",
+"    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
+"}"].join("\n");
+
+var CODE_VERSION = 1;
+var STORE_KEY = "condmcFormulasBuilder.settings";
+var TYPES = ["number", "numeric", "numerical_formula", "algebraic_formula"];
+var TYPE_NAMES = { "": "no check", number: "number", numeric: "numeric", numerical_formula: "numerical formula",
+    algebraic_formula: "algebraic formula" };
+
+/* The defaults are the README's example: "Is the statement always true?" Yes / No; after No, x = ___ y = ___ */
+var DEFAULTS = {
+    partNo: 1, firstField: 0, partType: "auto", fill: -1, lang: "multi", questionText: true, oneLine: true,
+    nOptions: 2, shuffle: false, correct: "1",
+    libraryUrl: "https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.2.0",
+    follows: [{ on: [1], items: [
+        { kind: "field", name: "x", type: "numeric", size: 5, answer: "" },
+        { kind: "field", name: "y", type: "numeric", size: 5, answer: "" }] }]
+};
+
+/* The bracketed texts the teacher replaces in the editor ({n}: a number) */
+var PH = {
+    he: { q: "[השאלה]", opt: "[אפשרות {n}]", follow: "[טקסט ההמשך {n}]", inner: "[שאלת הבחירה {n}]" },
+    ar: { q: "[السؤال]", opt: "[الإمكانية {n}]", follow: "[نصّ التكملة {n}]", inner: "[سؤال الاختيار {n}]" },
+    en: { q: "[The question]", opt: "[Option {n}]", follow: "[Follow-up text {n}]", inner: "[Choice question {n}]" }
+};
+
+var $ = function (id) { return document.getElementById(id); };
+var FIELDS = ["partNo", "firstField", "partType", "fill", "lang", "questionText", "oneLine", "nOptions", "shuffle",
+    "correct", "libraryUrl"];
+var S = null;   /* the settings */
+
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function int(v, def, lo, hi) { var n = parseInt(v, 10); if (isNaN(n)) n = def; return Math.min(hi, Math.max(lo, n)); }
+
+function readTop() {
+    FIELDS.forEach(function (k) {
+        var el = $(k);
+        S[k] = el.type === "checkbox" ? el.checked : el.value;
+    });
+    S.partNo = int(S.partNo, 1, 1, 99);
+    S.firstField = int(S.firstField, 0, 0, 99);
+    S.nOptions = int(S.nOptions, 2, 2, 8);
+    var f = Number(S.fill);
+    S.fill = isFinite(f) && String(S.fill).trim() !== "" ? f : -1;
+}
+
+function writeTop() {
+    fillCorrect($("correct"), S.nOptions, S.correct);
+    FIELDS.forEach(function (k) {
+        var el = $(k);
+        if (el.type === "checkbox") el.checked = !!S[k]; else el.value = S[k];
+    });
+}
+
+/* a select of the options 1..n (value 0..n-1), plus "not set" */
+function fillCorrect(sel, n, value) {
+    var h = ['<option value="">not set</option>'];
+    for (var i = 0; i < n; i++) h.push('<option value="' + i + '">option ' + (i + 1) + '</option>');
+    sel.innerHTML = h.join("");
+    sel.value = value !== "" && value != null && Number(value) < n ? String(value) : "";
+}
+
+/* ---------- the follow-ups editor ---------- */
+function renderFollows() {
+    var h = [];
+    S.follows.forEach(function (f, k) {
+        h.push('<fieldset class="follow"><legend>Follow-up ' + (k + 1) + '</legend>');
+        h.push('<div class="row"><span style="font-size:13px">Shown after option</span>');
+        for (var i = 0; i < S.nOptions; i++) {
+            h.push('<label class="inline"><input type="checkbox" data-f="' + k + '" data-act="on" value="' + i + '"' +
+                (f.on.indexOf(i) !== -1 ? " checked" : "") + '> ' + (i + 1) + '</label>');
+        }
+        h.push('<button type="button" class="small" data-f="' + k + '" data-act="delFollow" style="margin-left:auto">Remove</button></div>');
+        f.items.forEach(function (it, i) {
+            var a = ' data-f="' + k + '" data-i="' + i + '"';
+            h.push('<div class="item">');
+            if (it.kind === "field") {
+                h.push('<div class="row"><b>Field</b> name <input type="text"' + a + ' data-act="name" value="' + esc(it.name) +
+                    '" style="width:60px" title="written before the field as \\(name=\\); empty = nothing">');
+                h.push('type <select' + a + ' data-act="type">' + [""].concat(TYPES).map(function (t) {
+                    return '<option value="' + t + '"' + (it.type === t ? " selected" : "") + '>' + TYPE_NAMES[t] + '</option>';
+                }).join("") + '</select>');
+                h.push('width <input type="number"' + a + ' data-act="size" min="2" max="40" value="' + it.size + '" style="width:45px"></div>');
+                h.push('<div class="row">correct answer <input type="text"' + a + ' data-act="answer" value="' + esc(it.answer) +
+                    '" style="width:150px" dir="ltr" placeholder="for the model answer">');
+            } else {
+                h.push('<div class="row"><b>Choice</b> options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
+                    '" style="width:45px">');
+                h.push('<label class="inline"><input type="checkbox"' + a + ' data-act="shuffle"' + (it.shuffle ? " checked" : "") + '> shuffle</label>');
+                h.push('correct <select' + a + ' data-act="correct">');
+                h.push('<option value="">not set</option>');
+                for (var j = 0; j < it.n; j++) {
+                    h.push('<option value="' + j + '"' + (String(it.correct) === String(j) ? " selected" : "") + '>option ' + (j + 1) + '</option>');
+                }
+                h.push('</select></div><div class="row">');
+            }
+            h.push('<span style="margin-left:auto"></span>');
+            h.push('<button type="button" class="small"' + a + ' data-act="up"' + (i === 0 ? " disabled" : "") + '>↑</button>');
+            h.push('<button type="button" class="small"' + a + ' data-act="down"' + (i === f.items.length - 1 ? " disabled" : "") + '>↓</button>');
+            h.push('<button type="button" class="small"' + a + ' data-act="del">✕</button></div></div>');
+        });
+        h.push('<div class="row" style="margin-top:5px">');
+        h.push('<button type="button" class="small" data-f="' + k + '" data-act="addField">+ field</button>');
+        h.push('<button type="button" class="small" data-f="' + k + '" data-act="addChoice">+ choice</button></div>');
+        h.push('</fieldset>');
+    });
+    $("follows").innerHTML = h.join("");
+}
+
+function onFollowsEvent(ev) {
+    var el = ev.target, act = el.getAttribute("data-act");
+    if (!act) return;
+    var f = S.follows[Number(el.getAttribute("data-f"))];
+    var i = Number(el.getAttribute("data-i"));
+    var it = f && f.items[i];
+    var structural = false;
+    switch (act) {
+        case "on":
+            f.on = Array.prototype.filter.call(el.closest("fieldset").querySelectorAll('[data-act="on"]'),
+                function (c) { return c.checked; }).map(function (c) { return Number(c.value); });
+            break;
+        case "delFollow": S.follows.splice(S.follows.indexOf(f), 1); structural = true; break;
+        case "addField":
+            f.items.push({ kind: "field", name: "", type: firstType(), size: 5, answer: "" });
+            structural = true; break;
+        case "addChoice": f.items.push({ kind: "mc", n: 2, shuffle: false, correct: "" }); structural = true; break;
+        case "name": it.name = el.value; break;
+        case "type": it.type = el.value; break;
+        case "size": it.size = int(el.value, 5, 2, 40); break;
+        case "answer": it.answer = el.value; break;
+        case "n":
+            it.n = int(el.value, 2, 2, 8);
+            if (it.correct !== "" && Number(it.correct) >= it.n) it.correct = "";
+            if (ev.type === "change") structural = true;
+            break;
+        case "shuffle": it.shuffle = el.checked; break;
+        case "correct": it.correct = el.value; break;
+        case "up": f.items.splice(i - 1, 0, f.items.splice(i, 1)[0]); structural = true; break;
+        case "down": f.items.splice(i + 1, 0, f.items.splice(i, 1)[0]); structural = true; break;
+        case "del": f.items.splice(i, 1); structural = true; break;
+        default: return;
+    }
+    if (structural) renderFollows();
+    schedule();
+}
+
+/* a new field gets the type of the fields already there */
+function firstType() {
+    for (var k = 0; k < S.follows.length; k++) {
+        for (var i = 0; i < S.follows[k].items.length; i++) {
+            if (S.follows[k].items[i].kind === "field") return S.follows[k].items[i].type;
+        }
+    }
+    return "numeric";
+}
+
+/* ---------- the code ---------- */
+function partType() {
+    if (S.partType !== "auto") return S.partType;
+    var w = 0;
+    S.follows.forEach(function (f) {
+        f.items.forEach(function (it) {
+            if (it.kind !== "field") return;
+            /* a field without a check may hold anything: numerical formula, as in the README's example */
+            var t = TYPES.indexOf(it.type || "numerical_formula");
+            if (t > w) w = t;
+        });
+    });
+    return TYPES[w];
+}
+
+function ph(key, n) {
+    function one(l) { return PH[l][key].replace("{n}", n); }
+    if (S.lang === "multi") return '<span class="multilang" lang="he">' + one("he") + '</span><span class="multilang" lang="ar">' + one("ar") + '</span>';
+    return one(S.lang);
+}
+
+/* a name for a comment in the script: no < > & and no end of comment */
+function safe(s) { return String(s).replace(/[<>&]|\*\//g, "").trim(); }
+
+/*
+ * build(): the code, the part's answers ({what, values} per answer, in order) and the shuffled choices
+ * ({name, list, n} per choice: Formulas variables).
+ */
+function build() {
+    var P = S.partNo;
+    var hostId = "cm" + P + "-{mb}", spanId = "cmans" + P + "-{mb}";
+    var type = partType();
+    var answers = [], shuffles = [];
+    var optList = [];
+    for (var i = 0; i < S.nOptions; i++) optList.push(i + " = option " + (i + 1));
+    answers.push({ what: "the first choice", values: optList.join(", "), comment: "the first choice (0 = option 1, 1 = option 2 ...)" });
+
+    var H = [];
+    H.push('<div id="' + hostId + '">');
+    if (S.questionText) H.push('<p>' + ph("q") + '</p>');
+    var mainOrder = "";
+    if (S.shuffle) {
+        shuffles.push({ name: "ord" + P, n: S.nOptions, what: "the first choice" });
+        mainOrder = ' data-order="{ordS' + P + '}"';
+    }
+    H.push('<div class="cm-mc"' + mainOrder + '>');
+    for (i = 0; i < S.nOptions; i++) H.push('<div class="cm-option">' + ph("opt", i + 1) + '</div>');
+    H.push('</div>');
+
+    var choiceNo = 1;
+    S.follows.forEach(function (f, k) {
+        var on = f.on.slice().sort(function (a, b) { return a - b; });
+        var after = on.length ? "after option " + on.map(function (n) { return n + 1; }).join(" or ") : "never shown";
+        H.push('<div class="cm-follow" data-on="' + on.join(",") + '">');
+        H.push('<p>' + ph("follow", k + 1) + '</p>');
+        var line = [];
+        function flush() {
+            if (line.length) H.push('<p><span dir="ltr">' + line.join("&nbsp;&nbsp;&nbsp; ") + '</span></p>');
+            line = [];
+        }
+        f.items.forEach(function (it) {
+            if (it.kind === "field") {
+                var name = String(it.name).trim();
+                var attrs = (it.type ? ' data-type="' + it.type + '"' : "") + (it.size !== 5 ? ' data-size="' + it.size + '"' : "") +
+                    (name ? ' data-label="' + esc(name) + '"' : "");
+                var html = (name ? '\\(' + esc(name) + '=\\) ' : "") + '<span class="cm-field"' + attrs + '>___</span>';
+                if (S.oneLine) line.push(html); else { line.push(html); flush(); }
+                answers.push({ what: "follow-up " + (k + 1) + ": field " + (name || "(no name)") + " - " + TYPE_NAMES[it.type],
+                    values: "its text; " + S.fill + " when hidden (shown " + after + ")",
+                    comment: "follow-up " + (k + 1) + ", field " + (safe(name) || "without a name"), item: it, follow: f });
+            } else {
+                flush();
+                choiceNo += 1;
+                var ord = "";
+                if (it.shuffle) {
+                    shuffles.push({ name: "ord" + P + "c" + choiceNo, n: it.n, what: "choice " + choiceNo + " (follow-up " + (k + 1) + ")" });
+                    ord = ' data-order="{ordS' + P + "c" + choiceNo + '}"';
+                }
+                H.push('<p>' + ph("inner", choiceNo) + '</p>');
+                H.push('<div class="cm-mc"' + ord + '>');
+                for (var j = 0; j < it.n; j++) H.push('<div class="cm-option">' + ph("opt", choiceNo + "." + (j + 1)) + '</div>');
+                H.push('</div>');
+                var l = [];
+                for (j = 0; j < it.n; j++) l.push(j + " = option " + choiceNo + "." + (j + 1));
+                answers.push({ what: "follow-up " + (k + 1) + ": choice " + choiceNo, values: l.join(", ") + "; " + S.fill + " when hidden (shown " + after + ")",
+                    comment: "follow-up " + (k + 1) + ", choice " + choiceNo, item: it, follow: f });
+            }
+        });
+        flush();
+        H.push('</div>');
+    });
+    H.push('</div>');
+
+    var ph_ = answers.map(function (a, i) { return "{_" + (S.firstField + i) + "}"; }).join("");
+    H.push('<span id="' + spanId + '" style="display:none;">' + ph_ + '</span>');
+    H.push('<script src="' + esc(S.libraryUrl) + '"></' + 'script>');
+    H.push('<script>');
+    H.push('/* CondMC in a Formulas part - made by the CondMC Formulas builder, code ' + CODE_VERSION + ' */');
+    H.push('(function () {');
+    H.push('    /*');
+    H.push('     * The fields of the span, counted from 0:');
+    answers.forEach(function (a, i) { H.push('     *   field ' + i + ': ' + a.comment); });
+    H.push('     */');
+    H.push('    var p = new formulasPartC("' + spanId + '", "' + type + '");');
+    H.push('    CondMC.show("' + hostId + '", {');
+    H.push('        values: function (i) { return p.getDefaultValue(i, ""); },');
+    H.push('        submitted: p.isReadOnly(),');
+    if (S.fill !== -1) H.push('        fill: ' + S.fill + ',');
+    H.push('        onChange: function (values) {');
+    H.push('            values.forEach(function (v, i) { p.setValue(i, v); });');
+    H.push('        }');
+    H.push('    });');
+    H.push('})();');
+    H.push('</' + 'script>');
+    return { code: H.join("\n"), answers: answers, shuffles: shuffles, type: type };
+}
+
+/* the model answer: the correct option, then per field / choice its answer when shown, else the hidden value */
+function modelAnswer(B) {
+    var c = S.correct === "" ? null : Number(S.correct);
+    var missing = 0;
+    var list = B.answers.map(function (a, i) {
+        if (i === 0) { if (c === null) { missing++; return "?"; } return String(c); }
+        if (c === null) { missing++; return "?"; }
+        if (a.follow.on.indexOf(c) === -1) return String(S.fill);
+        var v = a.item.kind === "field" ? String(a.item.answer).trim() : String(a.item.correct);
+        if (v === "") { missing++; return "?"; }
+        return v;
+    });
+    var quote = B.type === "algebraic_formula";
+    return { text: "[" + list.map(function (v) { return quote && v !== "?" ? '"' + v.replace(/"/g, "") + '"' : v; }).join(", ") + "]",
+        missing: missing };
+}
+
+/* Moodle escapes < > & inside an inline script; a placeholder may appear only once */
+function checkCode(code) {
+    var problems = [];
+    var re = /<script>([\s\S]*?)<\/script>/g, m;
+    while ((m = re.exec(code))) {
+        if (/[<>&]/.test(m[1])) problems.push("The script has < > or & - Moodle would break it.");
+    }
+    var count = {};
+    (code.match(/\{_\d+\}/g) || []).forEach(function (p) { count[p] = (count[p] || 0) + 1; });
+    Object.keys(count).forEach(function (p) { if (count[p] > 1) problems.push(p + " appears more than once."); });
+    return problems;
+}
+
+function warnings(B) {
+    var w = [];
+    S.follows.forEach(function (f, k) {
+        if (!f.on.length) w.push("Follow-up " + (k + 1) + " is never shown: tick an option.");
+        if (!f.items.length) w.push("Follow-up " + (k + 1) + " has no field or choice: only its text is shown, and Formulas gets no answer from it.");
+        f.items.forEach(function (it) {
+            if (it.kind === "field" && it.type && TYPES.indexOf(it.type) > TYPES.indexOf(B.type)) {
+                w.push("Follow-up " + (k + 1) + ": a field is " + TYPE_NAMES[it.type] + ", wider than the part's " + TYPE_NAMES[B.type] + ".");
+            }
+        });
+    });
+    return w;
+}
+
+/* ---------- preview ---------- */
+function permutation(n) {
+    var a = [];
+    for (var i = 0; i < n; i++) a.push(i);
+    for (i = n - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+}
+
+function previewHtml(B, values, readOnly) {
+    var lang = $("previewLang").value;
+    var orders = {};
+    B.shuffles.forEach(function (s) { orders[s.name.replace(/^ord/, "ordS")] = permutation(s.n).join(","); });
+    var html = B.code
+        .replace(/<span class="multilang" lang="(he|ar)">([^<]*)<\/span>/g, function (all, l, text) {
+            return l === (lang === "ar" ? "ar" : "he") ? text : "";
+        })
+        .replace(/\{mb\}/g, "1")
+        .replace(/\{(ordS\w+)\}/g, function (all, name) { return orders[name] || ""; })
+        .replace(/\{_(\d+)\}/g, function (all, k) {
+            var i = Number(k) - S.firstField;
+            var v = values && values[i] !== undefined ? values[i] : "";
+            return '<label class="pf"><b>{_' + k + '}</b> field ' + i + '<input class="formulas_' + B.type +
+                '" value="' + esc(v) + '"' + (readOnly ? " readonly" : "") + ' title="' + esc(B.answers[i] ? B.answers[i].what : "") + '"></label>';
+        })
+        .replace(/ style="display:none;"/, ' class="pfBox"')
+        .replace(/<script src="[^"]*cond-mc\.js[^"]*"><\/script>/i,
+            '<script src="cond-mc.js"></' + 'script><script>if (!window.CondMC) document.write(\'<script src="' +
+            esc(S.libraryUrl) + '"><\\/script>\');</' + 'script>');
+    var dir = lang === "en" ? "ltr" : "rtl";
+    return '<!DOCTYPE html><html lang="' + lang + '" dir="' + dir + '"><head><meta charset="utf-8">' +
+        '<style>body{font-family:Arial,sans-serif;font-size:15px;margin:10px;}' +
+        '.pfBox{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:6px;background:#eef1f4;border-radius:4px;}' +
+        '.pf{font-size:11px;color:#555;direction:ltr;}.pf input{display:block;width:90px;font-size:13px;background:#f8f8f8;}' +
+        '.pf input[readonly]{background:#ddd;}</style>' +
+        '<script>' + FORMULAS_PART_C + '\nwindow.pfErrors=[];window.onerror=function(m){window.pfErrors.push(String(m));' +
+        'var d=document.getElementById("pfErr");if(d)d.textContent="Error: "+window.pfErrors.join(" | ");};<\/script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS_HTML"></' + 'script></head><body>' +
+        '<div id="pfErr" style="color:#b00020"></div>' + html + '</body></html>';
+}
+
+function currentValues() {
+    try {
+        var doc = $("preview").contentDocument;
+        if (!doc) return null;
+        return Array.prototype.map.call(doc.querySelectorAll(".pf input"), function (i) { return i.value; });
+    } catch (e) { return null; }
+}
+
+var lastLayoutKey = "", timer = null;
+function schedule() { clearTimeout(timer); timer = setTimeout(refresh, 300); }
+
+function refresh() {
+    localStorage.setItem(STORE_KEY, JSON.stringify(S));
+    var B = build();
+    $("code").value = B.code;
+    var problems = checkCode(B.code).concat(warnings(B));
+    $("warn").innerHTML = problems.map(function (p) { return "⚠ " + esc(p); }).join("<br>");
+
+    var values = currentValues() || [];
+    var rows = ['<tr><th>Field</th><th>Answer</th><th>Holds</th><th>Values</th><th>Now in the preview</th></tr>'];
+    B.answers.forEach(function (a, i) {
+        rows.push('<tr><td>' + i + '</td><td>{_' + (S.firstField + i) + '}</td><td>' + esc(a.what) + '</td><td>' + esc(a.values) +
+            '</td><td class="nowVal" dir="ltr">' + esc(values[i] === undefined ? "" : values[i]) + '</td></tr>');
+    });
+    $("fieldTable").innerHTML = rows.join("");
+
+    var M = modelAnswer(B);
+    var st = [];
+    st.push('<tr><td>Answer type</td><td>' + TYPE_NAMES[B.type] + '</td></tr>');
+    st.push('<tr><td>Number of answers</td><td>' + B.answers.length + ' ({_' + S.firstField + '} to {_' + (S.firstField + B.answers.length - 1) + '})</td></tr>');
+    st.push('<tr><td>Answer (model)</td><td><code dir="ltr">' + esc(M.text) + '</code>' +
+        (M.missing ? '<div class="hint">Replace each ? (set the correct option and the answers in the form), or grade with a criterion' +
+            ' (e.g. a counterexample: <code>_0 == 1 &amp;&amp; abs(_1) &gt; abs(_2) &amp;&amp; _1 &lt;= _2</code>).</div>' : "") + '</td></tr>');
+    if (B.shuffles.length) {
+        st.push('<tr><td>Random variables</td><td><code dir="ltr">' + B.shuffles.map(function (s) {
+            var l = []; for (var i = 0; i < s.n; i++) l.push(i);
+            return esc(s.name + " = shuffle([" + l.join(",") + "]);");
+        }).join("<br>") + '</code></td></tr>');
+        st.push('<tr><td>Global variables</td><td><code dir="ltr">' + B.shuffles.map(function (s) {
+            var l = []; for (var i = 0; i < s.n; i++) l.push(s.name + "[" + i + "]");
+            return esc(s.name.replace(/^ord/, "ordS") + ' = join(",", ' + l.join(", ") + ");");
+        }).join("<br>") + '</code><div class="hint">A list cannot be written into the text, so the order goes in as a string. ' +
+            'The saved values stay the options\' own numbers.</div></td></tr>');
+    }
+    $("settings").innerHTML = st.join("");
+
+    var layoutKey = B.type + ":" + B.answers.length;
+    var keep = $("keepAnswer").checked && layoutKey === lastLayoutKey ? currentValues() : null;
+    lastLayoutKey = layoutKey;
+    $("preview").srcdoc = previewHtml(B, keep, $("readOnlyPreview").checked);
+}
+
+/* the "now" column follows the preview's fields */
+setInterval(function () {
+    var v = currentValues();
+    if (!v) return;
+    document.querySelectorAll("#fieldTable .nowVal").forEach(function (td, i) {
+        var t = v[i] === undefined ? "" : v[i];
+        if (td.textContent !== t) td.textContent = t;
+    });
+}, 400);
+
+function load(saved) {
+    S = clone(DEFAULTS);
+    if (saved) Object.keys(saved).forEach(function (k) { S[k] = saved[k]; });
+    writeTop();
+    renderFollows();
+}
+
+function init() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
+    load(saved);
+    document.querySelectorAll("#formCol > fieldset input, #formCol > fieldset select").forEach(function (el) {
+        el.addEventListener(el.type === "text" || el.type === "number" ? "input" : "change", function () {
+            var n = S.nOptions;
+            readTop();
+            if (S.nOptions !== n) {
+                /* fewer options: forget the follow-ups' ticks and the correct option beyond them */
+                S.follows.forEach(function (f) { f.on = f.on.filter(function (i) { return i < S.nOptions; }); });
+                fillCorrect($("correct"), S.nOptions, S.correct);
+                S.correct = $("correct").value;
+                renderFollows();
+            }
+            schedule();
+        });
+    });
+    $("follows").addEventListener("input", onFollowsEvent);
+    $("follows").addEventListener("change", function (ev) {
+        if (ev.target.type === "checkbox" || ev.target.tagName === "SELECT" || ev.target.type === "number") onFollowsEvent(ev);
+    });
+    $("follows").addEventListener("click", function (ev) { if (ev.target.tagName === "BUTTON") onFollowsEvent(ev); });
+    $("addFollow").onclick = function () {
+        S.follows.push({ on: [], items: [{ kind: "field", name: "", type: firstType(), size: 5, answer: "" }] });
+        renderFollows();
+        schedule();
+    };
+    $("previewLang").onchange = refresh;
+    $("readOnlyPreview").onchange = refresh;
+    $("reloadBtn").onclick = refresh;
+    $("resetBtn").onclick = function () { load(null); refresh(); };
+    $("copyBtn").onclick = function () {
+        var t = $("code");
+        t.select();
+        var done = function () { $("copyMsg").textContent = "Copied."; setTimeout(function () { $("copyMsg").textContent = ""; }, 2000); };
+        if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand("copy"); done(); });
+        else { document.execCommand("copy"); done(); }
+    };
+    refresh();
+}
+init();
+/* for the tests */
+window.builder = { get state() { return S; }, load: load, refresh: refresh, build: build, modelAnswer: modelAnswer };
+</script>
+</body>
+</html>
