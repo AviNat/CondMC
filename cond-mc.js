@@ -1,7 +1,19 @@
 /*
- * CondMC 0.2.0 - a multiple-choice question with a conditional second part.
+ * CondMC 0.3.0 - a multiple-choice question with a conditional second part.
  *   CondMC.show("divId", options)  ->  { element, getValues(), setValues(values), count, version }  or null
  *   CondMC.check(text, type)       ->  may the text be the answer of a field of this type (empty text: true)
+ *   CondMC.score(mask, key, plus, minus) -> the score (%) of a checkbox selection
+ *
+ * 0.3.0 (2026-12-23): checkboxes in a follow (multiple selection), and feedback marks after submit.
+ *   <div class="cm-check" data-key="0,2" data-plus="50" data-minus="50"> cm-option ... </div>
+ *     data-key: the correct options (zero based); data-plus: % per correct option chosen (default 100 / their number);
+ *     data-minus: % taken per wrong option chosen (default = data-plus). It gives TWO values:
+ *       the selection: the sum of 2^k over the chosen options (options 0 and 2 -> 5); "" while none is chosen
+ *       the score:     chosen correct * plus - chosen wrong * minus (may be below 0 or above 100: Moodle limits the grade)
+ *     In Formulas 6 variables, option k is chosen when (mask & 2**k) > 0; in any version: fmod(floor(mask / 2**k), 2).
+ *   A cm-mc may have data-key="2" (its correct option) for the marks.
+ *   options.feedback: true -> after submit, every choice with a data-key gets marks: a chosen correct option a green
+ *   tick, a chosen wrong option a red X, a correct option not chosen a green dotted frame. Fields get no marks.
  *
  * 0.2.0 (2026-12-23): a field may have a type, as a Formulas answer: data-type="number" | "numeric" |
  *   "numerical_formula" | "algebraic_formula" (short: "formula", "algebraic"), or options.type for every field.
@@ -34,7 +46,8 @@
  *   submitted:  true = review: nothing can be changed
  *   onChange:   function (values, state)    after every change by the student (not on mount);
  *               state = { choice, shown: [the numbers of the follows shown, from 0] }
- *   fill:       the value of a hidden field (default -1)
+ *   fill:       the value of a hidden field (default -1); a hidden checkbox group gives it twice
+ *   feedback:   true = after submit, marks on the options of the choices that have a data-key (0.3.0)
  *   type:       the type of every field without its own data-type (default: none, no check)
  *   lang:       "he" | "ar" | "en" - the language of the type messages (default: the page's lang, else Hebrew)
  *   order:      [1, 0, 2] or "1,0,2": the first choice's options in this order, ZERO based; a cm-mc may have data-order="1,0,2".
@@ -47,7 +60,7 @@
  */
 (function (global) {
   "use strict";
-  var VERSION = "0.2.0";
+  var VERSION = "0.3.0";
   if (global.CondMC && global.CondMC.version === VERSION) return;
 
   function all(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
@@ -164,14 +177,41 @@
       numerical_formula: "A numerical expression only, no variables", algebraic_formula: "The expression is not valid" }
   };
 
-  /* one choice group: its options, their values and the order shown */
+  var FB_MSG = {
+    he: { right: "נכון", wrong: "שגוי", missed: "תשובה נכונה שלא נבחרה" },
+    /* Arabic: to be checked by a teacher */
+    ar: { right: "صحيح", wrong: "خطأ", missed: "إجابة صحيحة لم يتمّ اختيارها" },
+    en: { right: "Correct", wrong: "Wrong", missed: "A correct option that was not chosen" }
+  };
+
+  /* the score (%) of a checkbox selection: mask = the sum of 2^k over the chosen options */
+  function score(mask, key, plus, minus) {
+    var s = 0;
+    mask = Number(mask) || 0;
+    for (var k = 0; mask > 0; k++, mask = Math.floor(mask / 2)) {
+      if (mask % 2) s += key.indexOf(k) !== -1 ? plus : -minus;
+    }
+    return Math.round(s * 100) / 100;
+  }
+
+  /* one choice group (cm-mc: radio buttons, cm-check: checkboxes): its options, their values and the order shown */
   function group(mc, name, order) {
     var opts = all(mc, ".cm-option").filter(function (o) { return closestMc(o) === mc; });
-    var g = { el: mc, name: name, options: [], value: "" };
+    var check = mc.classList.contains("cm-check");
+    var g = { el: mc, name: name, options: [], value: "", check: check, key: nums(mc.getAttribute("data-key")) };
     opts.forEach(function (o, k) {
       var v = o.getAttribute("data-v");
-      g.options.push({ el: o, num: k, value: v == null ? k : (isNaN(Number(v)) ? v : Number(v)) });
+      g.options.push({ el: o, num: k, value: v == null || check ? k : (isNaN(Number(v)) ? v : Number(v)) });
     });
+    if (g.key && !g.key.every(function (n) { return n < g.options.length; })) {
+      throw new Error("data-key " + JSON.stringify(g.key) + " is not among the options 0.." + (g.options.length - 1));
+    }
+    if (check) {
+      if (!g.key || !g.key.length) throw new Error("a cm-check needs data-key: its correct options, e.g. data-key=\"0,2\"");
+      var p = Number(mc.getAttribute("data-plus")), m = Number(mc.getAttribute("data-minus"));
+      g.plus = mc.getAttribute("data-plus") != null && isFinite(p) ? p : 100 / g.key.length;
+      g.minus = mc.getAttribute("data-minus") != null && isFinite(m) ? m : g.plus;
+    }
     order = order || nums(mc.getAttribute("data-order"));
     if (order) {
       /* zero based, like Formulas' shuffle([0,1,2]): order [2,0,1] shows the third option first */
@@ -183,13 +223,18 @@
     return g;
   }
   function closestMc(node) {
-    for (var n = node.parentNode; n; n = n.parentNode) if (n.classList && n.classList.contains("cm-mc")) return n;
+    for (var n = node.parentNode; n; n = n.parentNode) {
+      if (n.classList && (n.classList.contains("cm-mc") || n.classList.contains("cm-check"))) return n;
+    }
     return null;
   }
 
   function parse(host, opt) {
     var tops = all(host, ".cm-mc").filter(function (m) { return !inside(m, "cm-follow", host); });
     if (tops.length !== 1) throw new Error("there must be one cm-mc outside the follows (found " + tops.length + ")");
+    if (all(host, ".cm-check").some(function (m) { return !inside(m, "cm-follow", host); })) {
+      throw new Error("a cm-check (checkboxes) must be inside a cm-follow");
+    }
     var main = group(tops[0], host.id + "-0", nums(opt.order));
     if (main.options.length < 2) throw new Error("the first choice needs 2 or more cm-option");
     var groups = 1, follows = [], items = [];
@@ -200,17 +245,18 @@
         throw new Error("follow " + k + ": data-on must hold option numbers 0.." + (main.options.length - 1));
       }
       var F = { el: f, num: k, on: on, display: f.style.display, items: [] };
-      all(f, ".cm-field, .cm-mc").forEach(function (e) {
+      all(f, ".cm-field, .cm-mc, .cm-check").forEach(function (e) {
         var it;
-        if (e.classList.contains("cm-mc")) {
+        if (e.classList.contains("cm-mc") || e.classList.contains("cm-check")) {
           it = { kind: "mc", g: group(e, host.id + "-" + (groups++)) };
+          it.slots = it.g.check ? 2 : 1;    /* checkboxes: the selection and the score */
           if (it.g.options.length < 2) throw new Error("follow " + F.num + ": a choice needs 2 or more cm-option");
         } else {
           var type = e.getAttribute("data-type") || opt.type || "";
           if (type && !TYPES[type]) {
             throw new Error("follow " + F.num + ': data-type "' + type + '" is not number, numeric, numerical_formula or algebraic_formula');
           }
-          it = { kind: "field", el: e, type: TYPES[type] || "" };
+          it = { kind: "field", el: e, type: TYPES[type] || "", slots: 1 };
         }
         F.items.push(it);
         items.push(it);
@@ -257,27 +303,67 @@
 
     /* the radio buttons */
     function drawGroup(g, onPick) {
-      g.el.setAttribute("role", "radiogroup");
+      g.el.setAttribute("role", g.check ? "group" : "radiogroup");
       g.options.forEach(function (o) {
         var r = document.createElement("input");
-        r.type = "radio";
+        r.type = g.check ? "checkbox" : "radio";
         r.name = g.name;          /* one name per group: the arrow keys move inside it */
         r.style.cssText = "margin:0 0 0 0.5em;margin-inline:0 0.5em;vertical-align:middle;";
         r.disabled = ro;
         o.radio = r;
         o.el.insertBefore(r, o.el.firstChild);
-        o.el.style.padding = "0.2em 0";
+        o.el.style.padding = "0.2em 0.3em";
         if (ro) return;
         o.el.style.cursor = "pointer";
+        if (g.check) {
+          /* a click on the text toggles the box; a click on the box toggles it by itself */
+          o.el.addEventListener("click", function (ev) { if (ev.target !== r) r.checked = !r.checked; onPick(o); });
+          return;
+        }
         o.el.addEventListener("click", function () { onPick(o); });
         r.addEventListener("change", function () { if (r.checked) onPick(o); });
       });
     }
+    function maskOf(g) {
+      var m = 0;
+      g.options.forEach(function (o) { if (o.radio.checked) m += Math.pow(2, o.num); });
+      return m;
+    }
     function setGroup(g, v) {
       g.value = "";
+      if (g.check) {
+        var m = v === "" || v == null ? 0 : Math.max(0, Math.floor(Number(v)) || 0);
+        g.options.forEach(function (o) { o.radio.checked = Math.floor(m / Math.pow(2, o.num)) % 2 === 1; });
+        g.value = maskOf(g) || "";
+        return;
+      }
       g.options.forEach(function (o) {
         o.radio.checked = v !== "" && v != null && String(o.value) === String(v);
         if (o.radio.checked) g.value = o.value;
+      });
+    }
+
+    /* after submit: a chosen correct option gets a green tick, a chosen wrong one a red X, a correct one not chosen a dotted frame */
+    function marks(g) {
+      if (!g.key) return;
+      var fb = FB_MSG[lang] || FB_MSG.en;
+      g.options.forEach(function (o) {
+        var right = g.key.indexOf(o.num) !== -1, chosen = o.radio.checked;
+        if (chosen) {
+          var s = document.createElement("span");
+          s.className = "cm-mark";
+          s.textContent = right ? "✔" : "✘";
+          s.title = right ? fb.right : fb.wrong;
+          s.setAttribute("aria-label", s.title);
+          s.style.cssText = "font-weight:bold;margin:0 0.4em;color:" + (right ? "#188038" : "#d93025") + ";";
+          o.el.appendChild(s);
+        } else if (right) {
+          o.el.style.outline = "2px dotted #188038";
+          o.el.style.outlineOffset = "1px";
+          o.el.style.borderRadius = "4px";
+          o.el.style.width = "fit-content";       /* the frame around the option, not the whole line */
+          o.el.title = fb.missed;
+        }
       });
     }
     drawGroup(P.main, function (o) {
@@ -291,6 +377,7 @@
     P.items.forEach(function (it) {
       if (it.kind === "mc") {
         drawGroup(it.g, function (o) {
+          if (it.g.check) { it.g.value = maskOf(it.g) || ""; commit(); return; }
           if (String(it.g.value) === String(o.value)) { o.radio.checked = true; return; }
           setGroup(it.g, o.value);
           commit();
@@ -338,14 +425,18 @@
     }
 
     function values() {
-      if (P.main.value === "") return [""].concat(P.items.map(function () { return ""; }));
       var out = [P.main.value];
       P.follows.forEach(function (F) {
         var on = shown(F);
         F.items.forEach(function (it) {
-          if (!on) out.push(fill);
-          else if (it.kind === "mc") out.push(it.g.value);
-          else out.push(it.bad ? "" : clean(it.input.value));
+          var v;
+          if (P.main.value === "") v = "";
+          else if (!on) v = fill;
+          else if (it.kind === "field") v = it.bad ? "" : clean(it.input.value);
+          else v = it.g.value;
+          out.push(v);
+          /* checkboxes: the score after the selection */
+          if (it.slots === 2) out.push(v === "" || !on ? v : score(v, it.g.key, it.g.plus, it.g.minus));
         });
       });
       return out;
@@ -366,7 +457,8 @@
       P.follows.forEach(function (F) {
         var on = shown(F);
         F.items.forEach(function (it) {
-          var v = get(i++);
+          var v = get(i);
+          i += it.slots;           /* a checkbox group's score is computed again, not read */
           if (!on) return;
           v = v == null ? "" : v;
           if (it.kind === "mc") setGroup(it.g, v);
@@ -375,18 +467,24 @@
       });
     }
     setValues(opt.values);
+    if (ro && opt.feedback && P.main.value !== "") {
+      marks(P.main);
+      P.follows.forEach(function (F) {
+        if (shown(F)) F.items.forEach(function (it) { if (it.kind === "mc") marks(it.g); });
+      });
+    }
 
     return {
       version: VERSION,
       element: host,
-      count: 1 + P.items.length,
+      count: 1 + P.items.reduce(function (n, it) { return n + it.slots; }, 0),
       getValues: values,
       getState: state,
       setValues: setValues
     };
   }
 
-  var api = { version: VERSION, show: show, check: check };
+  var api = { version: VERSION, show: show, check: check, score: score };
   global.CondMC = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

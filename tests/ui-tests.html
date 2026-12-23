@@ -50,6 +50,26 @@
   <div id="bad-6"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div>
     <div class="cm-follow" data-on="1"><span class="cm-field" data-type="text"></span></div></div>
 
+  <!-- 0.3.0: checkboxes and marks -->
+  <div id="cm-9">
+    <div class="cm-mc" data-key="2"><div class="cm-option">a</div><div class="cm-option">b</div><div class="cm-option">c</div></div>
+    <div class="cm-follow" data-on="2">
+      <span class="cm-field"></span>
+      <div class="cm-check" data-key="0,2" data-plus="50" data-minus="25"><div class="cm-option">k0</div><div class="cm-option">k1</div><div class="cm-option">k2</div><div class="cm-option">k3</div></div>
+    </div>
+  </div>
+  <div id="cm-10">
+    <div class="cm-mc" data-key="2"><div class="cm-option">a</div><div class="cm-option">b</div><div class="cm-option">c</div></div>
+    <div class="cm-follow" data-on="1,2">
+      <div class="cm-check" data-key="1,3" data-order="3,2,1,0"><div class="cm-option">k0</div><div class="cm-option">k1</div><div class="cm-option">k2</div><div class="cm-option">k3</div></div>
+    </div>
+  </div>
+  <span id="ans-10"><input class="formulas_numeric" readonly value="1"><input class="formulas_numeric" readonly value="6"><input class="formulas_numeric" readonly value="0"></span>
+  <div id="bad-7"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div>
+    <div class="cm-follow" data-on="1"><div class="cm-check"><div class="cm-option">a</div><div class="cm-option">b</div></div></div></div>
+  <div id="bad-8"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div>
+    <div class="cm-check" data-key="0"><div class="cm-option">a</div><div class="cm-option">b</div></div></div>
+
   <div id="bad-1"><div class="cm-mc"><div class="cm-option">only one</div></div></div>
   <div id="bad-2"><div class="cm-mc"><div class="cm-option">a</div><div class="cm-option">b</div></div><div class="cm-follow" data-on="2"></div></div>
   <div id="bad-3"><p>no choice at all</p></div>
@@ -216,7 +236,49 @@ type(fields(8)[0], "2+1");
 type(fields(8)[1], "2+1");
 ok("options.type for every field; data-type wins; lang en", last(8) === '[1,"","2+1"]' && fields(8)[0].title === "Write a number only", last(8));
 ok("an unknown data-type: null and a message", CondMC.show("bad-6", {}) === null && /data-type/.test(document.getElementById("bad-6").textContent));
-ok("version", CondMC.version === "0.2.0");
+/* 0.3.0: checkboxes */
+ok("score: 0 and 2 right of key 0,2 (50/25) = 100; 0,1 = 25; 1,3 = -50",
+  CondMC.score(5, [0, 2], 50, 25) === 100 && CondMC.score(3, [0, 2], 50, 25) === 25 && CondMC.score(10, [0, 2], 50, 25) === -50 &&
+  CondMC.score(15, [0, 2], 50, 25) === 50);
+calls[9] = [];
+var q9 = CondMC.show("cm-9", {onChange: function (v) { calls[9].push([v]); }});
+ok("a checkbox group counts 2 values", q9.count === 4, q9.count);
+var k9 = function (n) { return document.querySelectorAll("#cm-9 .cm-check .cm-option")[n]; };
+ok("checkboxes, not radios", document.querySelectorAll("#cm-9 .cm-check input[type=checkbox]").length === 4);
+opt(9, 1).click();
+ok("hidden group: fill twice [0, -1, -1, -1]", last(9) === "[0,-1,-1,-1]", last(9));
+opt(9, 3).click();
+ok("shown, nothing checked: '' and ''", last(9) === '[2,"","",""]', last(9));
+k9(0).click();
+ok("k0 (text click): mask 1, score 50", last(9) === '[2,"",1,50]', last(9));
+k9(1).querySelector("input").click();
+ok("k1 (box click, toggled once): mask 3, score 25", last(9) === '[2,"",3,25]', last(9));
+k9(2).click();
+k9(1).click();
+ok("k2 on, k1 off: mask 5, score 100", last(9) === '[2,"",5,100]' && !k9(1).querySelector("input").checked, last(9));
+k9(0).click(); k9(2).click();
+ok("all off again: '' and ''", last(9) === '[2,"","",""]', last(9));
+q9.setValues([2, "x", 9, 999]);
+ok("setValues: mask 9 = k0 and k3; the score is computed, not read", k9(0).querySelector("input").checked && k9(3).querySelector("input").checked &&
+  JSON.stringify(q9.getValues()) === '[2,"x",9,25]', q9.getValues());
+ok("no marks before submit", document.querySelectorAll("#cm-9 .cm-mark").length === 0);
+
+/* review with marks: main c (right), mask 6 = k1 (right) + k2 (wrong); k3 right, not chosen; data-order */
+var p10 = new formulasPartC("ans-10", "numeric");
+var q10 = CondMC.show("cm-10", {values: function (i) { return p10.getDefaultValue(i, ""); }, submitted: p10.isReadOnly(), feedback: true, lang: "en"});
+var o10 = function (n) { return Array.prototype.filter.call(document.querySelectorAll("#cm-10 .cm-check .cm-option"), function (o) { return o.textContent.indexOf("k" + n) === 0; })[0]; };
+var mk = function (el) { var m = el.querySelector(".cm-mark"); return m ? m.textContent : ""; };
+ok("review: the selection restored from the mask", o10(1).querySelector("input").checked && o10(2).querySelector("input").checked &&
+  !o10(0).querySelector("input").checked && !o10(3).querySelector("input").checked);
+ok("marks: chosen right ✔, chosen wrong ✘", mk(o10(1)) === "✔" && mk(o10(2)) === "✘" && mk(o10(0)) === "" && mk(o10(3)) === "");
+ok("marks: a right option not chosen is dotted", /dotted/.test(o10(3).style.outline) && !o10(0).style.outline, o10(3).style.outline);
+ok("marks: the main choice, wrong (b) ✘ and the right one (c) dotted", mk(document.querySelectorAll("#cm-10 > .cm-mc > .cm-option")[1]) === "✘" &&
+  /dotted/.test(document.querySelectorAll("#cm-10 > .cm-mc > .cm-option")[2].style.outline));
+ok("marks: title in the language", o10(2).querySelector(".cm-mark").title === "Wrong");
+ok("review: the score field is recomputed (mask 6, key 1,3, 50/50 = 0)", JSON.stringify(q10.getValues()) === "[1,6,0]", q10.getValues());
+ok("cm-check without data-key: a message", CondMC.show("bad-7", {}) === null && /data-key/.test(document.getElementById("bad-7").textContent));
+ok("cm-check outside a follow: a message", CondMC.show("bad-8", {}) === null && /inside a cm-follow/.test(document.getElementById("bad-8").textContent));
+ok("version", CondMC.version === "0.3.0");
 ok("nothing submitted", submits === 0);
 
 window.__result = {passed: passed, failed: failed, lines: lines};

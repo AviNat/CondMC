@@ -33,7 +33,7 @@
   .hint { font-size: 12px; color: #666; margin: 2px 0 4px; }
   h2 { font-size: 16px; margin: 14px 0 8px; color: #2b4a6f; }
   h2:first-child { margin-top: 4px; }
-  #preview { width: 100%; height: 360px; border: 1px solid #ccd; border-radius: 4px; background: #fff; }
+  #preview { width: 100%; height: 440px; border: 1px solid #ccd; border-radius: 4px; background: #fff; }
   textarea { width: 100%; box-sizing: border-box; height: 300px; font-family: Consolas, monospace; font-size: 12px; direction: ltr; }
   textarea.small { height: 70px; }
   table.fields { border-collapse: collapse; font-size: 13px; margin: 4px 0 10px; }
@@ -95,7 +95,14 @@
     <label>Options <input type="number" id="nOptions" min="2" max="8" value="2" style="width:50px"></label>
     <label class="inline"><input type="checkbox" id="shuffle"> shuffle the options (random variables, below)</label>
     <label>Correct option <select id="correct"></select></label>
-    <div class="hint">Only for the model answer. The options are numbered from 1 here; Formulas gets 0 for option 1, 1 for option 2...</div>
+    <div class="hint">For the model answer, the grading criterion and the marks. The options are numbered from 1 here; Formulas gets 0 for option 1, 1 for option 2...</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Feedback after submit</legend>
+    <label><input type="checkbox" id="feedback"> marks on the options: ✔ chosen and correct, ✘ chosen and wrong, a dotted frame on a correct option not chosen</label>
+    <div class="hint">Checkboxes always get them; a single choice (radio buttons) only with 3 or more options and a correct option set
+      (with 2 options Moodle's "wrong" already tells the answer). Fields get none. The marks need the correct options in the page's code.</div>
   </fieldset>
 
   <div id="follows"></div>
@@ -118,10 +125,15 @@
     <label class="inline">Preview language
       <select id="previewLang"><option value="he">Hebrew</option><option value="ar">Arabic</option><option value="en">English</option></select></label>
     <label class="inline"><input type="checkbox" id="keepAnswer" checked> keep the answer when the settings change (tests reading it back)</label>
-    <label class="inline"><input type="checkbox" id="readOnlyPreview"> as after submit (review)</label>
+    <input type="checkbox" id="readOnlyPreview" hidden>
     <button type="button" id="reloadBtn">Reload (shuffles again)</button>
   </div>
   <iframe id="preview" title="preview"></iframe>
+  <div class="row">
+    <button type="button" id="submitBtn">Submit and see the feedback</button>
+    <button type="button" id="againBtn">Try again</button>
+    <span id="grade" style="font-size:14px;font-weight:bold;color:#2b4a6f"></span>
+  </div>
   <div class="hint">The grey boxes are the part's answer fields (hidden in Moodle). The preview uses cond-mc.js next to this page, else the library address.</div>
 
   <h2>The part's answers</h2>
@@ -152,7 +164,7 @@ var FORMULAS_PART_C = [
 "    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
 "}"].join("\n");
 
-var CODE_VERSION = 1;
+var CODE_VERSION = 2;   /* 2 (2026-12-23): checkboxes, data-key for the marks, feedback: true */
 var STORE_KEY = "condmcFormulasBuilder.settings";
 var TYPES = ["number", "numeric", "numerical_formula", "algebraic_formula"];
 var TYPE_NAMES = { "": "no check", number: "number", numeric: "numeric", numerical_formula: "numerical formula",
@@ -161,8 +173,8 @@ var TYPE_NAMES = { "": "no check", number: "number", numeric: "numeric", numeric
 /* The defaults are the README's example: "Is the statement always true?" Yes / No; after No, x = ___ y = ___ */
 var DEFAULTS = {
     partNo: 1, firstField: 0, partType: "auto", fill: -1, lang: "multi", questionText: true, oneLine: true,
-    nOptions: 2, shuffle: false, correct: "1",
-    libraryUrl: "https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.2.0",
+    nOptions: 2, shuffle: false, correct: "1", feedback: true,
+    libraryUrl: "https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.3.0",
     follows: [{ on: [1], items: [
         { kind: "field", name: "x", type: "numeric", size: 5, answer: "" },
         { kind: "field", name: "y", type: "numeric", size: 5, answer: "" }] }]
@@ -177,7 +189,7 @@ var PH = {
 
 var $ = function (id) { return document.getElementById(id); };
 var FIELDS = ["partNo", "firstField", "partType", "fill", "lang", "questionText", "oneLine", "nOptions", "shuffle",
-    "correct", "libraryUrl"];
+    "correct", "feedback", "libraryUrl"];
 var S = null;   /* the settings */
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -235,6 +247,19 @@ function renderFollows() {
                 h.push('width <input type="number"' + a + ' data-act="size" min="2" max="40" value="' + it.size + '" style="width:45px"></div>');
                 h.push('<div class="row">correct answer <input type="text"' + a + ' data-act="answer" value="' + esc(it.answer) +
                     '" style="width:150px" dir="ltr" placeholder="for the model answer">');
+            } else if (it.kind === "check") {
+                h.push('<div class="row"><b>Checkboxes</b> options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
+                    '" style="width:45px">');
+                h.push('<label class="inline"><input type="checkbox"' + a + ' data-act="shuffle"' + (it.shuffle ? " checked" : "") + '> shuffle</label></div>');
+                h.push('<div class="row">correct');
+                for (var q = 0; q < it.n; q++) {
+                    h.push('<label class="inline" style="margin-right:4px"><input type="checkbox"' + a + ' data-act="key" value="' + q + '"' +
+                        (it.key.indexOf(q) !== -1 ? " checked" : "") + '>' + (q + 1) + '</label>');
+                }
+                h.push('</div><div class="row">% per correct <input type="number"' + a + ' data-act="plus" value="' + esc(it.plus) +
+                    '" placeholder="' + autoPlus(it) + '" style="width:60px">');
+                h.push('% per wrong <input type="number"' + a + ' data-act="minus" value="' + esc(it.minus) +
+                    '" placeholder="' + autoPlus(it) + '" style="width:60px">');
             } else {
                 h.push('<div class="row"><b>Choice</b> options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
                     '" style="width:45px">');
@@ -253,7 +278,8 @@ function renderFollows() {
         });
         h.push('<div class="row" style="margin-top:5px">');
         h.push('<button type="button" class="small" data-f="' + k + '" data-act="addField">+ field</button>');
-        h.push('<button type="button" class="small" data-f="' + k + '" data-act="addChoice">+ choice</button></div>');
+        h.push('<button type="button" class="small" data-f="' + k + '" data-act="addChoice">+ choice</button>');
+        h.push('<button type="button" class="small" data-f="' + k + '" data-act="addCheck">+ checkboxes</button></div>');
         h.push('</fieldset>');
     });
     $("follows").innerHTML = h.join("");
@@ -276,13 +302,22 @@ function onFollowsEvent(ev) {
             f.items.push({ kind: "field", name: "", type: firstType(), size: 5, answer: "" });
             structural = true; break;
         case "addChoice": f.items.push({ kind: "mc", n: 2, shuffle: false, correct: "" }); structural = true; break;
+        case "addCheck": f.items.push({ kind: "check", n: 4, shuffle: false, key: [], plus: "", minus: "" }); structural = true; break;
+        case "key":
+            it.key = Array.prototype.filter.call(el.closest(".item").querySelectorAll('[data-act="key"]'),
+                function (c) { return c.checked; }).map(function (c) { return Number(c.value); });
+            refreshAutoPlus(el.closest(".item"), it);
+            break;
+        case "plus": it.plus = el.value; refreshAutoPlus(el.closest(".item"), it); break;
+        case "minus": it.minus = el.value; break;
         case "name": it.name = el.value; break;
         case "type": it.type = el.value; break;
         case "size": it.size = int(el.value, 5, 2, 40); break;
         case "answer": it.answer = el.value; break;
         case "n":
             it.n = int(el.value, 2, 2, 8);
-            if (it.correct !== "" && Number(it.correct) >= it.n) it.correct = "";
+            if (it.kind === "check") it.key = it.key.filter(function (q) { return q < it.n; });
+            else if (it.correct !== "" && Number(it.correct) >= it.n) it.correct = "";
             if (ev.type === "change") structural = true;
             break;
         case "shuffle": it.shuffle = el.checked; break;
@@ -295,6 +330,22 @@ function onFollowsEvent(ev) {
     if (structural) renderFollows();
     schedule();
 }
+
+/* checkboxes: % per correct option chosen (empty = 100 / the correct options) and % per wrong one (empty = the same) */
+function plusOf(it) { return it.plus !== "" && isFinite(Number(it.plus)) ? Number(it.plus) : (it.key.length ? 100 / it.key.length : 0); }
+function minusOf(it) { return it.minus !== "" && isFinite(Number(it.minus)) ? Number(it.minus) : plusOf(it); }
+function autoPlus(it) { return it.key.length ? String(Math.round(10000 / it.key.length) / 100) : ""; }
+function refreshAutoPlus(box, it) {
+    box.querySelector('[data-act="plus"]').placeholder = autoPlus(it);
+    box.querySelector('[data-act="minus"]').placeholder = it.plus !== "" ? it.plus : autoPlus(it);
+}
+/* as CondMC.score: the mask is the sum of 2^k over the chosen options */
+function scoreOf(it, mask) {
+    var s = 0;
+    for (var k = 0; mask > 0; k++, mask = Math.floor(mask / 2)) if (mask % 2) s += it.key.indexOf(k) !== -1 ? plusOf(it) : -minusOf(it);
+    return Math.round(s * 100) / 100;
+}
+function maskOf(list) { return list.reduce(function (m, k) { return m + Math.pow(2, k); }, 0); }
 
 /* a new field gets the type of the fields already there */
 function firstType() {
@@ -327,6 +378,13 @@ function ph(key, n) {
     return one(S.lang);
 }
 
+function round2(x) { return Math.round(x * 100) / 100; }
+
+/* a single choice gets its correct option in the page only for the marks, with 3 or more options (the user, 2026-12-23) */
+function radioKey(n, correct) {
+    return S.feedback && n >= 3 && correct !== "" && correct != null ? ' data-key="' + correct + '"' : "";
+}
+
 /* a name for a comment in the script: no < > & and no end of comment */
 function safe(s) { return String(s).replace(/[<>&]|\*\//g, "").trim(); }
 
@@ -351,7 +409,7 @@ function build() {
         shuffles.push({ name: "ord" + P, n: S.nOptions, what: "the first choice" });
         mainOrder = ' data-order="{ordS' + P + '}"';
     }
-    H.push('<div class="cm-mc"' + mainOrder + '>');
+    H.push('<div class="cm-mc"' + mainOrder + radioKey(S.nOptions, S.correct) + '>');
     for (i = 0; i < S.nOptions; i++) H.push('<div class="cm-option">' + ph("opt", i + 1) + '</div>');
     H.push('</div>');
 
@@ -385,13 +443,27 @@ function build() {
                     ord = ' data-order="{ordS' + P + "c" + choiceNo + '}"';
                 }
                 H.push('<p>' + ph("inner", choiceNo) + '</p>');
-                H.push('<div class="cm-mc"' + ord + '>');
+                var check = it.kind === "check";
+                var key = check ? ' data-key="' + it.key.slice().sort().join(",") + '"' +
+                    (it.plus !== "" ? ' data-plus="' + plusOf(it) + '"' : "") + (it.minus !== "" ? ' data-minus="' + minusOf(it) + '"' : "")
+                    : radioKey(it.n, it.correct);
+                H.push('<div class="' + (check ? "cm-check" : "cm-mc") + '"' + ord + key + '>');
                 for (var j = 0; j < it.n; j++) H.push('<div class="cm-option">' + ph("opt", choiceNo + "." + (j + 1)) + '</div>');
                 H.push('</div>');
                 var l = [];
-                for (j = 0; j < it.n; j++) l.push(j + " = option " + choiceNo + "." + (j + 1));
-                answers.push({ what: "follow-up " + (k + 1) + ": choice " + choiceNo, values: l.join(", ") + "; " + S.fill + " when hidden (shown " + after + ")",
-                    comment: "follow-up " + (k + 1) + ", choice " + choiceNo, item: it, follow: f });
+                if (check) {
+                    for (j = 0; j < it.n; j++) l.push(Math.pow(2, j) + " = option " + choiceNo + "." + (j + 1));
+                    answers.push({ what: "follow-up " + (k + 1) + ": checkboxes " + choiceNo + " - the selection",
+                        values: "the sum of the chosen: " + l.join(", ") + "; " + S.fill + " when hidden (shown " + after + ")",
+                        comment: "follow-up " + (k + 1) + ", checkboxes " + choiceNo + ": the selection (sum of 2 to the power k)", item: it, follow: f, slot: "mask" });
+                    answers.push({ what: "follow-up " + (k + 1) + ": checkboxes " + choiceNo + " - the score %",
+                        values: "+" + round2(plusOf(it)) + " per correct, -" + round2(minusOf(it)) + " per wrong; " + S.fill + " when hidden",
+                        comment: "follow-up " + (k + 1) + ", checkboxes " + choiceNo + ": the score in %", item: it, follow: f, slot: "score" });
+                } else {
+                    for (j = 0; j < it.n; j++) l.push(j + " = option " + choiceNo + "." + (j + 1));
+                    answers.push({ what: "follow-up " + (k + 1) + ": choice " + choiceNo, values: l.join(", ") + "; " + S.fill + " when hidden (shown " + after + ")",
+                        comment: "follow-up " + (k + 1) + ", choice " + choiceNo, item: it, follow: f });
+                }
             }
         });
         flush();
@@ -414,6 +486,7 @@ function build() {
     H.push('        values: function (i) { return p.getDefaultValue(i, ""); },');
     H.push('        submitted: p.isReadOnly(),');
     if (S.fill !== -1) H.push('        fill: ' + S.fill + ',');
+    if (S.feedback) H.push('        feedback: true,');
     H.push('        onChange: function (values) {');
     H.push('            values.forEach(function (v, i) { p.setValue(i, v); });');
     H.push('        }');
@@ -431,6 +504,11 @@ function modelAnswer(B) {
         if (i === 0) { if (c === null) { missing++; return "?"; } return String(c); }
         if (c === null) { missing++; return "?"; }
         if (a.follow.on.indexOf(c) === -1) return String(S.fill);
+        if (a.item.kind === "check") {
+            if (!a.item.key.length) { missing++; return "?"; }
+            var m = maskOf(a.item.key);
+            return String(a.slot === "mask" ? m : scoreOf(a.item, m));
+        }
         var v = a.item.kind === "field" ? String(a.item.answer).trim() : String(a.item.correct);
         if (v === "") { missing++; return "?"; }
         return v;
@@ -438,6 +516,55 @@ function modelAnswer(B) {
     var quote = B.type === "algebraic_formula";
     return { text: "[" + list.map(function (v) { return quote && v !== "?" ? '"' + v.replace(/"/g, "") + '"' : v; }).join(", ") + "]",
         missing: missing };
+}
+
+/*
+ * The grading criterion: the first choice must be right, then the items of the follow-ups that the correct option
+ * opens share the grade: a choice right or wrong, checkboxes their score / 100, a number field within 0.01 of its answer.
+ * Formulas limits the grade to 0..1; with more than one item each score is limited first, so a negative one does not
+ * take from the others. f(values) gives the same grade for the preview (null when it cannot be computed).
+ */
+function criterion(B) {
+    if (S.correct === "") return { text: "", note: "Set the correct option of the first choice." };
+    if (B.type === "algebraic_formula") {
+        return { text: "", note: "An algebraic part compares its answers as expressions, so the builder writes no criterion: " +
+            "use the model answer, or write one with diff()." };
+    }
+    var c = Number(S.correct), terms = [], skipped = [];
+    B.answers.forEach(function (a, i) {
+        if (i === 0 || a.follow.on.indexOf(c) === -1) return;
+        var v = "_" + (S.firstField + i), it = a.item;
+        if (it.kind === "check") {
+            if (a.slot === "score") terms.push({ s: v + "/100", clamp: true, f: function (V) { return Number(V[i]) / 100; } });
+        } else if (it.kind === "mc") {
+            if (it.correct === "") { skipped.push(a.what); return; }
+            var cv = Number(it.correct);
+            terms.push({ s: "(" + v + " == " + cv + ")", f: function (V) { return Number(V[i]) === cv ? 1 : 0; } });
+        } else {
+            var ans = String(it.answer).trim();
+            if (ans === "") { skipped.push(a.what); return; }
+            var num = Number(ans);
+            terms.push({ s: "(abs(" + v + " - (" + ans + ")) < 0.01)",
+                f: isFinite(num) ? function (V) { return V[i] !== "" && Math.abs(Number(V[i]) - num) < 0.01 ? 1 : 0; } : null });
+        }
+    });
+    var first = "(_" + S.firstField + " == " + c + ")";
+    var text, f;
+    if (!terms.length) {
+        text = first;
+        f = function (V) { return Number(V[0]) === c ? 1 : 0; };
+    } else if (terms.length === 1) {
+        text = first + " * " + terms[0].s;
+        f = terms[0].f && function (V) { return (Number(V[0]) === c ? 1 : 0) * terms[0].f(V); };
+    } else {
+        var lim = function (x) { return Math.max(0, Math.min(1, x)); };
+        text = first + " * (" + terms.map(function (t) { return t.clamp ? "max(0, min(1, " + t.s + "))" : t.s; }).join(" + ") + ") / " + terms.length;
+        f = terms.every(function (t) { return t.f; }) && function (V) {
+            return (Number(V[0]) === c ? 1 : 0) * terms.reduce(function (s, t) { return s + (t.clamp ? lim(t.f(V)) : t.f(V)); }, 0) / terms.length;
+        };
+    }
+    return { text: text, f: f || null,
+        note: skipped.length ? "Not in the criterion (no correct answer in the form): " + skipped.join("; ") + "." : "" };
 }
 
 /* Moodle escapes < > & inside an inline script; a placeholder may appear only once */
@@ -459,6 +586,7 @@ function warnings(B) {
         if (!f.on.length) w.push("Follow-up " + (k + 1) + " is never shown: tick an option.");
         if (!f.items.length) w.push("Follow-up " + (k + 1) + " has no field or choice: only its text is shown, and Formulas gets no answer from it.");
         f.items.forEach(function (it) {
+            if (it.kind === "check" && !it.key.length) w.push("Follow-up " + (k + 1) + ": tick the correct checkboxes (the score needs them).");
             if (it.kind === "field" && it.type && TYPES.indexOf(it.type) > TYPES.indexOf(B.type)) {
                 w.push("Follow-up " + (k + 1) + ": a field is " + TYPE_NAMES[it.type] + ", wider than the part's " + TYPE_NAMES[B.type] + ".");
             }
@@ -515,7 +643,19 @@ function currentValues() {
     } catch (e) { return null; }
 }
 
-var lastLayoutKey = "", timer = null;
+var lastLayoutKey = "", timer = null, lastCriterion = null;
+
+/* the grade the criterion would give the preview's answers, as after submit */
+function showGrade(values) {
+    var g = $("grade");
+    if (!$("readOnlyPreview").checked) { g.textContent = ""; return; }
+    var V = values || currentValues() || [];
+    if (V.some(function (v) { return v === ""; })) { g.textContent = "Not answered: Moodle would ask for an answer before grading."; return; }
+    if (!lastCriterion || !lastCriterion.f) { g.textContent = "Grade: computed by Formulas (the builder cannot compute this criterion)."; return; }
+    var x = lastCriterion.f(V);
+    g.textContent = "Grade by the criterion: " + Math.round(Math.max(0, Math.min(1, x)) * 1000) / 10 + "%" +
+        (x < 0 || x > 1 ? "  (the criterion gives " + Math.round(x * 1000) / 10 + "%, Moodle limits it)" : "");
+}
 function schedule() { clearTimeout(timer); timer = setTimeout(refresh, 300); }
 
 function refresh() {
@@ -540,6 +680,12 @@ function refresh() {
     st.push('<tr><td>Answer (model)</td><td><code dir="ltr">' + esc(M.text) + '</code>' +
         (M.missing ? '<div class="hint">Replace each ? (set the correct option and the answers in the form), or grade with a criterion' +
             ' (e.g. a counterexample: <code>_0 == 1 &amp;&amp; abs(_1) &gt; abs(_2) &amp;&amp; _1 &lt;= _2</code>).</div>' : "") + '</td></tr>');
+    var C = criterion(B);
+    lastCriterion = C;
+    st.push('<tr><td>Grading criterion</td><td>' + (C.text ? '<code dir="ltr">' + esc(C.text) + '</code>' : "") +
+        (C.note ? '<div class="hint">' + esc(C.note) + '</div>' : "") +
+        (C.text ? '<div class="hint">A suggestion: change the weights or the tolerance (0.01) as needed. Formulas limits the grade to 0..1.</div>' : "") +
+        '</td></tr>');
     if (B.shuffles.length) {
         st.push('<tr><td>Random variables</td><td><code dir="ltr">' + B.shuffles.map(function (s) {
             var l = []; for (var i = 0; i < s.n; i++) l.push(i);
@@ -557,6 +703,19 @@ function refresh() {
     var keep = $("keepAnswer").checked && layoutKey === lastLayoutKey ? currentValues() : null;
     lastLayoutKey = layoutKey;
     $("preview").srcdoc = previewHtml(B, keep, $("readOnlyPreview").checked);
+    $("submitBtn").disabled = $("readOnlyPreview").checked;
+    $("againBtn").disabled = !$("readOnlyPreview").checked;
+    showGrade(keep);
+}
+
+/* Submit / Try again: the preview again with the same answers, read-only (with the marks) or not */
+function submitPreview(on) {
+    var V = currentValues();
+    $("readOnlyPreview").checked = on;
+    $("preview").srcdoc = previewHtml(build(), V, on);
+    $("submitBtn").disabled = on;
+    $("againBtn").disabled = !on;
+    showGrade(V);
 }
 
 /* the "now" column follows the preview's fields */
@@ -572,6 +731,8 @@ setInterval(function () {
 function load(saved) {
     S = clone(DEFAULTS);
     if (saved) Object.keys(saved).forEach(function (k) { S[k] = saved[k]; });
+    /* settings saved before code 2 load 0.2.0, which has no checkboxes and no marks */
+    S.libraryUrl = String(S.libraryUrl).replace(/cond-mc\.js\?v=0\.[12]\.0/, "cond-mc.js?v=0.3.0");
     writeTop();
     renderFollows();
 }
@@ -605,7 +766,9 @@ function init() {
         schedule();
     };
     $("previewLang").onchange = refresh;
-    $("readOnlyPreview").onchange = refresh;
+    /* submit: the same answers, read-only, with the marks; the layout is the same, so the values are kept */
+    $("submitBtn").onclick = function () { submitPreview(true); };
+    $("againBtn").onclick = function () { submitPreview(false); };
     $("reloadBtn").onclick = refresh;
     $("resetBtn").onclick = function () { load(null); refresh(); };
     $("copyBtn").onclick = function () {

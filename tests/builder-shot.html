@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>builder shot</title></head>
+<!-- SHOT=x.png node tests/run-page.mjs tests/builder-shot.html : the builder with checkboxes, after Submit -->
+<body style="margin:0">
+<iframe id="b" style="width:1380px;height:980px;border:0"></iframe>
+<script>
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+(async function () {
+    localStorage.removeItem("condmcFormulasBuilder.settings");
+    var fr = document.getElementById("b");
+    fr.src = "../cond-mc-builder.html";
+    await new Promise(function (r) { fr.onload = r; });
+    var W = fr.contentWindow, B = fr.contentDocument;
+    W.builder.load({ nOptions: 3, correct: "2", lang: "multi", feedback: true, questionText: true, follows: [{ on: [2], items: [
+        { kind: "check", n: 4, shuffle: false, key: [0, 2], plus: "", minus: "" },
+        { kind: "mc", n: 3, shuffle: false, correct: "1" }] }] });
+    W.builder.refresh();
+    await sleep(1500);
+    var P = function () { return B.getElementById("preview").contentDocument; };
+    var opts = P().querySelectorAll(".cm-option");
+    opts[2].click();
+    var inner = P().querySelectorAll(".cm-follow .cm-option");
+    inner[0].click(); inner[1].click(); inner[4].click();
+    B.getElementById("submitBtn").click();
+    await sleep(2500);
+    window.__result = { passed: 1, failed: 0, lines: [] };
+    window.__done = true;
+})();
+</script>
+</body>
+</html>
