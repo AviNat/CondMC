@@ -105,7 +105,7 @@
 
   <fieldset id="checkSet" class="check-only">
     <legend>The checkboxes</legend>
-    <label>Options <input type="number" id="chkN" min="2" max="8" value="4" style="width:50px"></label>
+    <label>Number of options <input type="number" id="chkN" min="2" max="8" value="4" style="width:50px"></label>
     <label class="inline"><input type="checkbox" id="chkShuffle"> shuffle the options (random variables, below)</label>
     <div class="row" style="font-size:13px">Options' text
       <select id="chkDir"><option value="">page direction</option><option value="ltr">left to right</option><option value="rtl">right to left</option></select>
@@ -119,7 +119,7 @@
 
   <fieldset class="cond-only">
     <legend>The first choice</legend>
-    <label>Options <input type="number" id="nOptions" min="2" max="8" value="2" style="width:50px"></label>
+    <label>Number of options <input type="number" id="nOptions" min="2" max="8" value="2" style="width:50px"></label>
     <label class="inline"><input type="checkbox" id="shuffle"> shuffle the options (random variables, below)</label>
     <div class="row" style="font-size:13px">Options' text
       <select id="optDir"><option value="">page direction</option><option value="ltr">left to right</option><option value="rtl">right to left</option></select>
@@ -281,7 +281,7 @@ function renderFollows() {
                 h.push('<div class="row">correct answer <input type="text"' + a + ' data-act="answer" value="' + esc(it.answer) +
                     '" style="width:150px" dir="ltr" placeholder="for the model answer">');
             } else if (it.kind === "check") {
-                h.push('<div class="row"><b>Checkboxes</b> options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
+                h.push('<div class="row"><b>Checkboxes</b> number of options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
                     '" style="width:45px">');
                 h.push('<label class="inline"><input type="checkbox"' + a + ' data-act="shuffle"' + (it.shuffle ? " checked" : "") + '> shuffle</label>');
                 h.push(textControls(a, it.dir, it.latex) + '</div>');
@@ -295,7 +295,7 @@ function renderFollows() {
                 h.push('% per wrong <input type="number"' + a + ' data-act="minus" value="' + esc(it.minus) +
                     '" placeholder="' + autoPlus(it) + '" style="width:60px">');
             } else {
-                h.push('<div class="row"><b>Choice</b> options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
+                h.push('<div class="row"><b>Choice</b> number of options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
                     '" style="width:45px">');
                 h.push('<label class="inline"><input type="checkbox"' + a + ' data-act="shuffle"' + (it.shuffle ? " checked" : "") + '> shuffle</label>');
                 h.push('correct <select' + a + ' data-act="correct">');
@@ -349,10 +349,17 @@ function onFollowsEvent(ev) {
         case "size": it.size = int(el.value, 5, 2, 40); break;
         case "answer": it.answer = el.value; break;
         case "n":
+            var n0 = it.n;
             it.n = int(el.value, 2, 2, 8);
             if (it.kind === "check") it.key = it.key.filter(function (q) { return q < it.n; });
             else if (it.correct !== "" && Number(it.correct) >= it.n) it.correct = "";
-            if (ev.type === "change") structural = true;
+            if (it.n !== n0) {
+                /* the correct-answer boxes follow at once, also while typing: draw again and put the cursor back */
+                var text = el.value;
+                renderFollows();
+                var again = $("follows").querySelector('[data-f="' + el.getAttribute("data-f") + '"][data-i="' + i + '"][data-act="n"]');
+                if (again) { again.value = text; again.focus(); }
+            }
             break;
         case "shuffle": it.shuffle = el.checked; break;
         case "dir": it.dir = el.value; break;
@@ -426,7 +433,7 @@ function readCheck(ev) {
     it.plus = $("chkPlus").value; it.minus = $("chkMinus").value;
     it.key = Array.prototype.filter.call(document.querySelectorAll("#chkKeys .chkKey"), function (c) { return c.checked; })
         .map(function (c) { return Number(c.value); }).filter(function (q) { return q < it.n; });
-    if (it.n !== n && (!ev || ev.type === "change")) renderKeys();
+    if (it.n !== n) renderKeys();      /* at once, also while typing (the keys are other elements: the focus stays) */
     else { $("chkPlus").placeholder = autoPlus(it); $("chkMinus").placeholder = it.plus !== "" ? it.plus : autoPlus(it); }
 }
 

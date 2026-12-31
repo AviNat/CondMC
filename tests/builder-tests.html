@@ -254,6 +254,9 @@ function type(inp, v) { inp.value = v; inp.dispatchEvent(new Event("input", { bu
 
     /* 12. the options' direction and LaTeX (code 4) */
     B.getElementById("tabCheck").click();
+    type(B.getElementById("chkN"), "6");
+    ok(B.querySelectorAll("#chkKeys .chkKey").length === 6, "typing the number of options: the correct boxes follow at once");
+    type(B.getElementById("chkN"), "4");
     var cd = B.getElementById("chkDir"); cd.value = "ltr"; cd.dispatchEvent(new Event("change", { bubbles: true }));
     B.getElementById("chkLatex").click();
     await sleep(500);
