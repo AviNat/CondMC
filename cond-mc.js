@@ -1,8 +1,21 @@
 /*
- * CondMC 0.3.0 - a multiple-choice question with a conditional second part.
+ * CondMC 0.5.0 - a multiple-choice question with a conditional second part, or checkboxes alone.
  *   CondMC.show("divId", options)  ->  { element, getValues(), setValues(values), count, version }  or null
  *   CondMC.check(text, type)       ->  may the text be the answer of a field of this type (empty text: true)
  *   CondMC.score(mask, key, plus, minus) -> the score (%) of a checkbox selection
+ *
+ * 0.5.0 (2026-12-31): the options' text - on a cm-mc / cm-check (all its options) or on one cm-option:
+ *   data-dir="ltr" | "rtl"   the text's direction (the box / radio stays at the start of the line, in the page's direction)
+ *   data-latex="1"           the text is LaTeX: it is written as \( text \) and typeset by the page's MathJax
+ *                            (a text that already has \( \) stays as it is; formatting inside the option is dropped)
+ *   e.g. <div class="cm-check" data-key="0" data-dir="ltr" data-latex="1"><div class="cm-option">x^2+1</div>...</div>
+ *
+ * 0.4.0 (2026-12-31): checkboxes alone, as an answer of their own: a host with no cm-mc and one or more cm-check
+ *   (no follows, no fields). Each cm-check gives the same two values as in a follow: the selection and the score.
+ *     <div id="cm-{mb}"> <p>Which are true?</p>
+ *       <div class="cm-check" data-key="0,2"> <div class="cm-option">...</div> ... </div> </div>
+ *   values: [mask, score] per group ("" , "" while nothing is chosen); options.order shuffles the first group;
+ *   options.feedback marks every group after submit; getState() -> { masks: [...] }.
  *
  * 0.3.0 (2026-12-23): checkboxes in a follow (multiple selection), and feedback marks after submit.
  *   <div class="cm-check" data-key="0,2" data-plus="50" data-minus="50"> cm-option ... </div>
@@ -60,7 +73,7 @@
  */
 (function (global) {
   "use strict";
-  var VERSION = "0.3.0";
+  var VERSION = "0.5.0";
   if (global.CondMC && global.CondMC.version === VERSION) return;
 
   function all(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
@@ -201,7 +214,9 @@
     var g = { el: mc, name: name, options: [], value: "", check: check, key: nums(mc.getAttribute("data-key")) };
     opts.forEach(function (o, k) {
       var v = o.getAttribute("data-v");
-      g.options.push({ el: o, num: k, value: v == null || check ? k : (isNaN(Number(v)) ? v : Number(v)) });
+      g.options.push({ el: o, num: k, value: v == null || check ? k : (isNaN(Number(v)) ? v : Number(v)),
+        dir: o.getAttribute("data-dir") || mc.getAttribute("data-dir") || "",
+        latex: flag(o.getAttribute("data-latex") != null ? o.getAttribute("data-latex") : mc.getAttribute("data-latex")) });
     });
     if (g.key && !g.key.every(function (n) { return n < g.options.length; })) {
       throw new Error("data-key " + JSON.stringify(g.key) + " is not among the options 0.." + (g.options.length - 1));
@@ -222,6 +237,24 @@
     }
     return g;
   }
+  function flag(v) { return v != null && v !== "" && v !== "0" && v !== "false"; }
+
+  /* 0.5.0: an option's text in its own direction and / or as LaTeX (the box stays at the page's start) */
+  function optionText(o) {
+    if (!o.dir && !o.latex) return false;
+    var sp = document.createElement("span");
+    sp.className = "cm-text";
+    while (o.el.firstChild) sp.appendChild(o.el.firstChild);
+    if (o.dir === "ltr" || o.dir === "rtl") { sp.setAttribute("dir", o.dir); sp.style.unicodeBidi = "isolate"; sp.style.display = "inline-block"; }
+    if (o.latex) {
+      var t = sp.textContent.replace(/^\s+|\s+$/g, "");
+      /* plain text becomes \( text \); a text that already has its delimiters stays as it is */
+      if (t && !/\\\(|\\\[|\$\$/.test(t)) sp.textContent = "\\(" + t + "\\)";
+    }
+    o.el.appendChild(sp);
+    return o.latex;
+  }
+
   function closestMc(node) {
     for (var n = node.parentNode; n; n = n.parentNode) {
       if (n.classList && (n.classList.contains("cm-mc") || n.classList.contains("cm-check"))) return n;
@@ -231,6 +264,15 @@
 
   function parse(host, opt) {
     var tops = all(host, ".cm-mc").filter(function (m) { return !inside(m, "cm-follow", host); });
+    var topChecks = all(host, ".cm-check").filter(function (m) { return !inside(m, "cm-follow", host); });
+    /* 0.4.0: checkboxes alone - no cm-mc, one or more cm-check, no follows */
+    if (!tops.length && topChecks.length) {
+      if (all(host, ".cm-follow").length) throw new Error("a cm-follow needs a cm-mc (checkboxes alone have no follows)");
+      if (all(host, ".cm-field").length) throw new Error("a cm-field must be inside a cm-follow");
+      var gs = topChecks.map(function (m, k) { return group(m, host.id + "-" + k, k === 0 ? nums(opt.order) : null); });
+      gs.forEach(function (g, k) { if (g.options.length < 2) throw new Error("checkboxes " + k + ": 2 or more cm-option are needed"); });
+      return { alone: true, groups: gs };
+    }
     if (tops.length !== 1) throw new Error("there must be one cm-mc outside the follows (found " + tops.length + ")");
     if (all(host, ".cm-check").some(function (m) { return !inside(m, "cm-follow", host); })) {
       throw new Error("a cm-check (checkboxes) must be inside a cm-follow");
@@ -302,9 +344,11 @@
     }
 
     /* the radio buttons */
+    var anyLatex = false;
     function drawGroup(g, onPick) {
       g.el.setAttribute("role", g.check ? "group" : "radiogroup");
       g.options.forEach(function (o) {
+        if (optionText(o)) anyLatex = true;
         var r = document.createElement("input");
         r.type = g.check ? "checkbox" : "radio";
         r.name = g.name;          /* one name per group: the arrow keys move inside it */
@@ -366,6 +410,40 @@
         }
       });
     }
+    /* LaTeX options: the page's MathJax (2.x) typesets them; when it already ran, ask it again for this question */
+    function typeset() {
+      if (anyLatex && global.MathJax && global.MathJax.Hub && global.MathJax.Hub.Queue) {
+        global.MathJax.Hub.Queue(["Typeset", global.MathJax.Hub, host]);
+      }
+    }
+    if (P.alone) { var A = alone(); typeset(); return A; }
+
+    /* 0.4.0: checkboxes alone - per group two values, the selection (mask) and the score, as in a follow */
+    function alone() {
+      function vals() {
+        var out = [];
+        P.groups.forEach(function (g) {
+          out.push(g.value);
+          out.push(g.value === "" ? "" : score(g.value, g.key, g.plus, g.minus));
+        });
+        return out;
+      }
+      function st() { return { masks: P.groups.map(function (g) { return g.value; }) }; }
+      function setV(src) {
+        var get = typeof src === "function" ? src : function (i) { return src ? src[i] : ""; };
+        P.groups.forEach(function (g, k) { var v = get(2 * k); setGroup(g, v == null ? "" : v); });
+      }
+      P.groups.forEach(function (g) {
+        drawGroup(g, function () {
+          g.value = maskOf(g) || "";
+          if (typeof opt.onChange === "function") opt.onChange(vals(), st());
+        });
+      });
+      setV(opt.values);
+      if (ro && opt.feedback) P.groups.forEach(marks);
+      return { version: VERSION, element: host, count: 2 * P.groups.length, getValues: vals, getState: st, setValues: setV };
+    }
+
     drawGroup(P.main, function (o) {
       if (String(P.main.value) === String(o.value)) { o.radio.checked = true; return; }
       setGroup(P.main, o.value);
@@ -473,6 +551,7 @@
         if (shown(F)) F.items.forEach(function (it) { if (it.kind === "mc") marks(it.g); });
       });
     }
+    typeset();
 
     return {
       version: VERSION,

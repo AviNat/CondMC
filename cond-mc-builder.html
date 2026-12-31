@@ -48,21 +48,33 @@
   .item .row { gap: 6px; margin: 3px 0; }
   .settings td:first-child { font-weight: bold; white-space: nowrap; }
   code { background: #eef2f6; padding: 0 3px; border-radius: 3px; }
+  .tabs { display: flex; gap: 4px; margin: -4px 0 10px; border-bottom: 2px solid #2b4a6f; }
+  .tabs button { border: 1px solid #c3ccd6; border-bottom: none; border-radius: 5px 5px 0 0; background: #eef2f6; padding: 6px 14px; font-size: 14px; }
+  .tabs button.on { background: #2b4a6f; color: #fff; border-color: #2b4a6f; }
+  body.mode-check .cond-only { display: none !important; }
+  body:not(.mode-check) .check-only { display: none !important; }
 </style>
 </head>
 <body>
 <header>
   <h1>CondMC Formulas builder</h1>
-  <span>A multiple-choice question whose option opens a second part. Set the structure, try it, copy the code into the Formulas part's text, then write the texts in Moodle's editor.</span>
+  <span>A multiple-choice question whose option opens a second part, or checkboxes alone. Set the structure, try it, copy the code into the Formulas part's text, then write the texts in Moodle's editor.</span>
 </header>
 <main>
 <div id="formCol" class="col">
+  <div class="tabs" role="tablist">
+    <button type="button" id="tabCond" role="tab">Conditional choice</button>
+    <button type="button" id="tabCheck" role="tab">Checkboxes</button>
+  </div>
+  <div class="hint check-only" style="margin-bottom:8px">Checkboxes as the whole answer (multiple selection): the same grading as checkboxes in a follow-up -
+    the selection (sum of 2^k) and the score in %.</div>
   <fieldset>
     <legend>The part</legend>
     <label>Part number <input type="number" id="partNo" min="1" max="20" value="1" style="width:50px"></label>
     <div class="hint">Used in the ids (cm1-{mb}) and the variable names, so several parts of one question don't clash.</div>
     <label>First answer of the part {_<input type="number" id="firstField" min="0" max="30" value="0" style="width:40px">}</label>
     <div class="hint">0 unless the part has other answers before these.</div>
+    <div class="cond-only">
     <label>Answer type of the part
       <select id="partType">
         <option value="auto">automatic - the widest type of the fields</option>
@@ -74,6 +86,7 @@
     <div class="hint">All the answers of a part share its type, so it must hold every field's type.</div>
     <label>Value of a hidden field <input type="number" id="fill" value="-1" style="width:60px"></label>
     <div class="hint">What a field or choice of a follow-up that is not shown sends to Formulas (not 0: 0 is a first option).</div>
+    </div>
   </fieldset>
 
   <fieldset>
@@ -86,14 +99,31 @@
         <option value="en">English</option>
       </select></label>
     <label class="inline"><input type="checkbox" id="questionText"> a paragraph for the question</label>
-    <label class="inline"><input type="checkbox" id="oneLine"> a follow-up's fields on one line</label>
+    <label class="inline cond-only"><input type="checkbox" id="oneLine"> a follow-up's fields on one line</label>
     <div class="hint">The code holds texts such as [Option 1]: replace them in the editor. A field shows as ___ in the editor (keep it: an empty span would be removed).</div>
   </fieldset>
 
-  <fieldset>
+  <fieldset id="checkSet" class="check-only">
+    <legend>The checkboxes</legend>
+    <label>Options <input type="number" id="chkN" min="2" max="8" value="4" style="width:50px"></label>
+    <label class="inline"><input type="checkbox" id="chkShuffle"> shuffle the options (random variables, below)</label>
+    <div class="row" style="font-size:13px">Options' text
+      <select id="chkDir"><option value="">page direction</option><option value="ltr">left to right</option><option value="rtl">right to left</option></select>
+      <label class="inline"><input type="checkbox" id="chkLatex"> LaTeX</label></div>
+    <div class="row" id="chkKeys" style="font-size:13px"></div>
+    <label>% per correct option chosen <input type="number" id="chkPlus" style="width:60px"></label>
+    <label>% taken per wrong option chosen <input type="number" id="chkMinus" style="width:60px"></label>
+    <div class="hint">Score = correct chosen × the first − wrong chosen × the second. Empty: 100 / the number of correct options, for both.
+      Moodle limits the grade to 0..100%.</div>
+  </fieldset>
+
+  <fieldset class="cond-only">
     <legend>The first choice</legend>
     <label>Options <input type="number" id="nOptions" min="2" max="8" value="2" style="width:50px"></label>
     <label class="inline"><input type="checkbox" id="shuffle"> shuffle the options (random variables, below)</label>
+    <div class="row" style="font-size:13px">Options' text
+      <select id="optDir"><option value="">page direction</option><option value="ltr">left to right</option><option value="rtl">right to left</option></select>
+      <label class="inline"><input type="checkbox" id="optLatex"> LaTeX</label></div>
     <label>Correct option <select id="correct"></select></label>
     <div class="hint">For the model answer, the grading criterion and the marks. The options are numbered from 1 here; Formulas gets 0 for option 1, 1 for option 2...</div>
   </fieldset>
@@ -101,12 +131,13 @@
   <fieldset>
     <legend>Feedback after submit</legend>
     <label><input type="checkbox" id="feedback"> marks on the options: ✔ chosen and correct, ✘ chosen and wrong, a dotted frame on a correct option not chosen</label>
-    <div class="hint">Checkboxes always get them; a single choice (radio buttons) only with 3 or more options and a correct option set
+    <div class="hint check-only">The marks need the correct options in the page's code.</div>
+    <div class="hint cond-only">Checkboxes always get them; a single choice (radio buttons) only with 3 or more options and a correct option set
       (with 2 options Moodle's "wrong" already tells the answer). Fields get none. The marks need the correct options in the page's code.</div>
   </fieldset>
 
-  <div id="follows"></div>
-  <div class="row" style="margin-bottom:10px">
+  <div id="follows" class="cond-only"></div>
+  <div class="row cond-only" style="margin-bottom:10px">
     <button type="button" id="addFollow">+ follow-up</button>
   </div>
 
@@ -115,7 +146,7 @@
     <label>Library <input type="text" id="libraryUrl" class="wide"></label>
   </fieldset>
   <div class="row">
-    <button type="button" id="resetBtn">Default settings (the yes / no + example question)</button>
+    <button type="button" id="resetBtn">Default settings</button>
   </div>
 </div>
 
@@ -164,7 +195,8 @@ var FORMULAS_PART_C = [
 "    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
 "}"].join("\n");
 
-var CODE_VERSION = 2;   /* 2 (2026-12-23): checkboxes, data-key for the marks, feedback: true */
+var CODE_VERSION = 4;   /* 2 (2026-12-23): checkboxes, data-key for the marks, feedback: true; 3 (2026-12-31): checkboxes alone (0.4.0);
+                           4 (2026-12-31): the options' text direction and LaTeX (0.5.0) */
 var STORE_KEY = "condmcFormulasBuilder.settings";
 var TYPES = ["number", "numeric", "numerical_formula", "algebraic_formula"];
 var TYPE_NAMES = { "": "no check", number: "number", numeric: "numeric", numerical_formula: "numerical formula",
@@ -173,8 +205,9 @@ var TYPE_NAMES = { "": "no check", number: "number", numeric: "numeric", numeric
 /* The defaults are the README's example: "Is the statement always true?" Yes / No; after No, x = ___ y = ___ */
 var DEFAULTS = {
     partNo: 1, firstField: 0, partType: "auto", fill: -1, lang: "multi", questionText: true, oneLine: true,
-    nOptions: 2, shuffle: false, correct: "1", feedback: true,
-    libraryUrl: "https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.3.0",
+    nOptions: 2, shuffle: false, correct: "1", feedback: true, mode: "cond", optDir: "", optLatex: false,
+    check: { kind: "check", n: 4, shuffle: false, key: [0, 2], plus: "", minus: "", dir: "", latex: false },
+    libraryUrl: "https://lomdot.education.gov.il/mathhatab/jslibs/cond-mc.js?v=0.5.0",
     follows: [{ on: [1], items: [
         { kind: "field", name: "x", type: "numeric", size: 5, answer: "" },
         { kind: "field", name: "y", type: "numeric", size: 5, answer: "" }] }]
@@ -189,7 +222,7 @@ var PH = {
 
 var $ = function (id) { return document.getElementById(id); };
 var FIELDS = ["partNo", "firstField", "partType", "fill", "lang", "questionText", "oneLine", "nOptions", "shuffle",
-    "correct", "feedback", "libraryUrl"];
+    "correct", "feedback", "libraryUrl", "optDir", "optLatex"];
 var S = null;   /* the settings */
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -250,7 +283,8 @@ function renderFollows() {
             } else if (it.kind === "check") {
                 h.push('<div class="row"><b>Checkboxes</b> options <input type="number"' + a + ' data-act="n" min="2" max="8" value="' + it.n +
                     '" style="width:45px">');
-                h.push('<label class="inline"><input type="checkbox"' + a + ' data-act="shuffle"' + (it.shuffle ? " checked" : "") + '> shuffle</label></div>');
+                h.push('<label class="inline"><input type="checkbox"' + a + ' data-act="shuffle"' + (it.shuffle ? " checked" : "") + '> shuffle</label>');
+                h.push(textControls(a, it.dir, it.latex) + '</div>');
                 h.push('<div class="row">correct');
                 for (var q = 0; q < it.n; q++) {
                     h.push('<label class="inline" style="margin-right:4px"><input type="checkbox"' + a + ' data-act="key" value="' + q + '"' +
@@ -269,7 +303,7 @@ function renderFollows() {
                 for (var j = 0; j < it.n; j++) {
                     h.push('<option value="' + j + '"' + (String(it.correct) === String(j) ? " selected" : "") + '>option ' + (j + 1) + '</option>');
                 }
-                h.push('</select></div><div class="row">');
+                h.push('</select></div><div class="row">' + textControls(a, it.dir, it.latex));
             }
             h.push('<span style="margin-left:auto"></span>');
             h.push('<button type="button" class="small"' + a + ' data-act="up"' + (i === 0 ? " disabled" : "") + '>↑</button>');
@@ -301,8 +335,8 @@ function onFollowsEvent(ev) {
         case "addField":
             f.items.push({ kind: "field", name: "", type: firstType(), size: 5, answer: "" });
             structural = true; break;
-        case "addChoice": f.items.push({ kind: "mc", n: 2, shuffle: false, correct: "" }); structural = true; break;
-        case "addCheck": f.items.push({ kind: "check", n: 4, shuffle: false, key: [], plus: "", minus: "" }); structural = true; break;
+        case "addChoice": f.items.push({ kind: "mc", n: 2, shuffle: false, correct: "", dir: "", latex: false }); structural = true; break;
+        case "addCheck": f.items.push({ kind: "check", n: 4, shuffle: false, key: [], plus: "", minus: "", dir: "", latex: false }); structural = true; break;
         case "key":
             it.key = Array.prototype.filter.call(el.closest(".item").querySelectorAll('[data-act="key"]'),
                 function (c) { return c.checked; }).map(function (c) { return Number(c.value); });
@@ -321,6 +355,8 @@ function onFollowsEvent(ev) {
             if (ev.type === "change") structural = true;
             break;
         case "shuffle": it.shuffle = el.checked; break;
+        case "dir": it.dir = el.value; break;
+        case "latex": it.latex = el.checked; break;
         case "correct": it.correct = el.value; break;
         case "up": f.items.splice(i - 1, 0, f.items.splice(i, 1)[0]); structural = true; break;
         case "down": f.items.splice(i + 1, 0, f.items.splice(i, 1)[0]); structural = true; break;
@@ -357,8 +393,99 @@ function firstType() {
     return "numeric";
 }
 
+/* ---------- the checkboxes tab ---------- */
+function setMode(m) {
+    S.mode = m === "check" ? "check" : "cond";
+    document.body.classList.toggle("mode-check", S.mode === "check");
+    $("tabCond").classList.toggle("on", S.mode === "cond");
+    $("tabCheck").classList.toggle("on", S.mode === "check");
+    $("tabCond").setAttribute("aria-selected", S.mode === "cond");
+    $("tabCheck").setAttribute("aria-selected", S.mode === "check");
+}
+function renderKeys() {
+    var it = S.check, h = ['<span>Correct options</span>'];
+    for (var q = 0; q < it.n; q++) {
+        h.push('<label class="inline" style="margin-right:4px"><input type="checkbox" class="chkKey" value="' + q + '"' +
+            (it.key.indexOf(q) !== -1 ? " checked" : "") + '>' + (q + 1) + '</label>');
+    }
+    $("chkKeys").innerHTML = h.join("");
+    $("chkPlus").placeholder = autoPlus(it);
+    $("chkMinus").placeholder = it.plus !== "" ? it.plus : autoPlus(it);
+}
+function writeCheck() {
+    var it = S.check;
+    $("chkN").value = it.n; $("chkShuffle").checked = !!it.shuffle; $("chkPlus").value = it.plus; $("chkMinus").value = it.minus;
+    $("chkDir").value = it.dir || ""; $("chkLatex").checked = !!it.latex;
+    renderKeys();
+}
+function readCheck(ev) {
+    var it = S.check, n = it.n;
+    it.n = int($("chkN").value, 4, 2, 8);
+    it.shuffle = $("chkShuffle").checked;
+    it.dir = $("chkDir").value; it.latex = $("chkLatex").checked;
+    it.plus = $("chkPlus").value; it.minus = $("chkMinus").value;
+    it.key = Array.prototype.filter.call(document.querySelectorAll("#chkKeys .chkKey"), function (c) { return c.checked; })
+        .map(function (c) { return Number(c.value); }).filter(function (q) { return q < it.n; });
+    if (it.n !== n && (!ev || ev.type === "change")) renderKeys();
+    else { $("chkPlus").placeholder = autoPlus(it); $("chkMinus").placeholder = it.plus !== "" ? it.plus : autoPlus(it); }
+}
+
+/* the code of checkboxes alone: one cm-check, two answers (the selection and the score) */
+function buildCheck() {
+    var P = S.partNo, it = S.check;
+    var hostId = "cm" + P + "-{mb}", spanId = "cmans" + P + "-{mb}";
+    var answers = [], shuffles = [], H = [], l = [], j;
+    H.push('<div id="' + hostId + '">');
+    if (S.questionText) H.push('<p>' + ph("q") + '</p>');
+    var ord = "";
+    if (it.shuffle) {
+        shuffles.push({ name: "ord" + P, n: it.n, what: "the checkboxes" });
+        ord = ' data-order="{ordS' + P + '}"';
+    }
+    H.push('<div class="cm-check"' + ord + ' data-key="' + it.key.slice().sort().join(",") + '"' +
+        (it.plus !== "" ? ' data-plus="' + plusOf(it) + '"' : "") + (it.minus !== "" ? ' data-minus="' + minusOf(it) + '"' : "") +
+        textAttrs(it.dir, it.latex) + '>');
+    for (j = 0; j < it.n; j++) H.push('<div class="cm-option">' + optPh(j + 1, it.latex) + '</div>');
+    H.push('</div>');
+    H.push('</div>');
+    for (j = 0; j < it.n; j++) l.push(Math.pow(2, j) + " = option " + (j + 1));
+    answers.push({ what: "the selection", values: "the sum of the chosen: " + l.join(", "),
+        comment: "the selection (sum of 2 to the power k)", item: it, slot: "mask" });
+    answers.push({ what: "the score %", values: "+" + round2(plusOf(it)) + " per correct, -" + round2(minusOf(it)) + " per wrong",
+        comment: "the score in %", item: it, slot: "score" });
+    scriptPart(H, answers, hostId, spanId, "number", false);
+    return { code: H.join("\n"), answers: answers, shuffles: shuffles, type: "number" };
+}
+
+/* the hidden span with the answers and the script (both tabs) */
+function scriptPart(H, answers, hostId, spanId, type, withFill) {
+    var ph_ = answers.map(function (a, i) { return "{_" + (S.firstField + i) + "}"; }).join("");
+    H.push('<span id="' + spanId + '" style="display:none;">' + ph_ + '</span>');
+    H.push('<script src="' + esc(S.libraryUrl) + '"></' + 'script>');
+    H.push('<script>');
+    H.push('/* CondMC in a Formulas part - made by the CondMC Formulas builder, code ' + CODE_VERSION + ' */');
+    H.push('(function () {');
+    H.push('    /*');
+    H.push('     * The fields of the span, counted from 0:');
+    answers.forEach(function (a, i) { H.push('     *   field ' + i + ': ' + a.comment); });
+    H.push('     */');
+    H.push('    var p = new formulasPartC("' + spanId + '", "' + type + '");');
+    H.push('    CondMC.show("' + hostId + '", {');
+    H.push('        values: function (i) { return p.getDefaultValue(i, ""); },');
+    H.push('        submitted: p.isReadOnly(),');
+    if (withFill && S.fill !== -1) H.push('        fill: ' + S.fill + ',');
+    if (S.feedback) H.push('        feedback: true,');
+    H.push('        onChange: function (values) {');
+    H.push('            values.forEach(function (v, i) { p.setValue(i, v); });');
+    H.push('        }');
+    H.push('    });');
+    H.push('})();');
+    H.push('</' + 'script>');
+}
+
 /* ---------- the code ---------- */
 function partType() {
+    if (S.mode === "check") return "number";
     if (S.partType !== "auto") return S.partType;
     var w = 0;
     S.follows.forEach(function (f) {
@@ -378,6 +505,21 @@ function ph(key, n) {
     return one(S.lang);
 }
 
+/* the options' text (0.5.0): its direction and LaTeX, on the group */
+function textAttrs(dir, latex) {
+    return (dir === "ltr" || dir === "rtl" ? ' data-dir="' + dir + '"' : "") + (latex ? ' data-latex="1"' : "");
+}
+/* a LaTeX option's placeholder is a formula, the same in every language: a_{1}, a_{2.3} */
+function optPh(n, latex) { return latex ? "a_{" + n + "}" : ph("opt", n); }
+/* the direction select and the LaTeX box of a group (attrs: the data-f / data-i of a follow-up's item, or ids) */
+function textControls(a, dir, latex) {
+    return 'text <select' + a + ' data-act="dir" title="the direction of the options\' text">' +
+        [["", "page"], ["ltr", "ltr"], ["rtl", "rtl"]].map(function (d) {
+            return '<option value="' + d[0] + '"' + ((dir || "") === d[0] ? " selected" : "") + '>' + d[1] + '</option>';
+        }).join("") + '</select>' +
+        '<label class="inline"><input type="checkbox"' + a + ' data-act="latex"' + (latex ? " checked" : "") + '> LaTeX</label>';
+}
+
 function round2(x) { return Math.round(x * 100) / 100; }
 
 /* a single choice gets its correct option in the page only for the marks, with 3 or more options (the user, 2026-12-23) */
@@ -393,6 +535,7 @@ function safe(s) { return String(s).replace(/[<>&]|\*\//g, "").trim(); }
  * ({name, list, n} per choice: Formulas variables).
  */
 function build() {
+    if (S.mode === "check") return buildCheck();
     var P = S.partNo;
     var hostId = "cm" + P + "-{mb}", spanId = "cmans" + P + "-{mb}";
     var type = partType();
@@ -409,8 +552,8 @@ function build() {
         shuffles.push({ name: "ord" + P, n: S.nOptions, what: "the first choice" });
         mainOrder = ' data-order="{ordS' + P + '}"';
     }
-    H.push('<div class="cm-mc"' + mainOrder + radioKey(S.nOptions, S.correct) + '>');
-    for (i = 0; i < S.nOptions; i++) H.push('<div class="cm-option">' + ph("opt", i + 1) + '</div>');
+    H.push('<div class="cm-mc"' + mainOrder + radioKey(S.nOptions, S.correct) + textAttrs(S.optDir, S.optLatex) + '>');
+    for (i = 0; i < S.nOptions; i++) H.push('<div class="cm-option">' + optPh(i + 1, S.optLatex) + '</div>');
     H.push('</div>');
 
     var choiceNo = 1;
@@ -447,8 +590,8 @@ function build() {
                 var key = check ? ' data-key="' + it.key.slice().sort().join(",") + '"' +
                     (it.plus !== "" ? ' data-plus="' + plusOf(it) + '"' : "") + (it.minus !== "" ? ' data-minus="' + minusOf(it) + '"' : "")
                     : radioKey(it.n, it.correct);
-                H.push('<div class="' + (check ? "cm-check" : "cm-mc") + '"' + ord + key + '>');
-                for (var j = 0; j < it.n; j++) H.push('<div class="cm-option">' + ph("opt", choiceNo + "." + (j + 1)) + '</div>');
+                H.push('<div class="' + (check ? "cm-check" : "cm-mc") + '"' + ord + key + textAttrs(it.dir, it.latex) + '>');
+                for (var j = 0; j < it.n; j++) H.push('<div class="cm-option">' + optPh(choiceNo + "." + (j + 1), it.latex) + '</div>');
                 H.push('</div>');
                 var l = [];
                 if (check) {
@@ -471,33 +614,17 @@ function build() {
     });
     H.push('</div>');
 
-    var ph_ = answers.map(function (a, i) { return "{_" + (S.firstField + i) + "}"; }).join("");
-    H.push('<span id="' + spanId + '" style="display:none;">' + ph_ + '</span>');
-    H.push('<script src="' + esc(S.libraryUrl) + '"></' + 'script>');
-    H.push('<script>');
-    H.push('/* CondMC in a Formulas part - made by the CondMC Formulas builder, code ' + CODE_VERSION + ' */');
-    H.push('(function () {');
-    H.push('    /*');
-    H.push('     * The fields of the span, counted from 0:');
-    answers.forEach(function (a, i) { H.push('     *   field ' + i + ': ' + a.comment); });
-    H.push('     */');
-    H.push('    var p = new formulasPartC("' + spanId + '", "' + type + '");');
-    H.push('    CondMC.show("' + hostId + '", {');
-    H.push('        values: function (i) { return p.getDefaultValue(i, ""); },');
-    H.push('        submitted: p.isReadOnly(),');
-    if (S.fill !== -1) H.push('        fill: ' + S.fill + ',');
-    if (S.feedback) H.push('        feedback: true,');
-    H.push('        onChange: function (values) {');
-    H.push('            values.forEach(function (v, i) { p.setValue(i, v); });');
-    H.push('        }');
-    H.push('    });');
-    H.push('})();');
-    H.push('</' + 'script>');
+    scriptPart(H, answers, hostId, spanId, type, true);
     return { code: H.join("\n"), answers: answers, shuffles: shuffles, type: type };
 }
 
 /* the model answer: the correct option, then per field / choice its answer when shown, else the hidden value */
 function modelAnswer(B) {
+    if (S.mode === "check") {
+        if (!S.check.key.length) return { text: "[?, ?]", missing: 2 };
+        var mk = maskOf(S.check.key);
+        return { text: "[" + mk + ", " + scoreOf(S.check, mk) + "]", missing: 0 };
+    }
     var c = S.correct === "" ? null : Number(S.correct);
     var missing = 0;
     var list = B.answers.map(function (a, i) {
@@ -525,6 +652,11 @@ function modelAnswer(B) {
  * take from the others. f(values) gives the same grade for the preview (null when it cannot be computed).
  */
 function criterion(B) {
+    if (S.mode === "check") {
+        if (!S.check.key.length) return { text: "", note: "Tick the correct options." };
+        return { text: "_" + (S.firstField + 1) + "/100", f: function (V) { return Number(V[1]) / 100; },
+            note: "The score field in %, as a grade 0..1." };
+    }
     if (S.correct === "") return { text: "", note: "Set the correct option of the first choice." };
     if (B.type === "algebraic_formula") {
         return { text: "", note: "An algebraic part compares its answers as expressions, so the builder writes no criterion: " +
@@ -582,6 +714,10 @@ function checkCode(code) {
 
 function warnings(B) {
     var w = [];
+    if (S.mode === "check") {
+        if (!S.check.key.length) w.push("Tick the correct options (the score needs them).");
+        return w;
+    }
     S.follows.forEach(function (f, k) {
         if (!f.on.length) w.push("Follow-up " + (k + 1) + " is never shown: tick an option.");
         if (!f.items.length) w.push("Follow-up " + (k + 1) + " has no field or choice: only its text is shown, and Formulas gets no answer from it.");
@@ -731,17 +867,20 @@ setInterval(function () {
 function load(saved) {
     S = clone(DEFAULTS);
     if (saved) Object.keys(saved).forEach(function (k) { S[k] = saved[k]; });
-    /* settings saved before code 2 load 0.2.0, which has no checkboxes and no marks */
-    S.libraryUrl = String(S.libraryUrl).replace(/cond-mc\.js\?v=0\.[12]\.0/, "cond-mc.js?v=0.3.0");
+    if (!S.check || !Array.isArray(S.check.key)) S.check = clone(DEFAULTS.check);
+    /* settings saved by older codes load an older library: 0.5.0 has checkboxes alone and the options' direction / LaTeX */
+    S.libraryUrl = String(S.libraryUrl).replace(/cond-mc\.js\?v=0\.[1234]\.0/, "cond-mc.js?v=0.5.0");
     writeTop();
+    writeCheck();
     renderFollows();
+    setMode(S.mode);
 }
 
 function init() {
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
     load(saved);
-    document.querySelectorAll("#formCol > fieldset input, #formCol > fieldset select").forEach(function (el) {
+    document.querySelectorAll("#formCol > fieldset:not(#checkSet) input, #formCol > fieldset:not(#checkSet) select").forEach(function (el) {
         el.addEventListener(el.type === "text" || el.type === "number" ? "input" : "change", function () {
             var n = S.nOptions;
             readTop();
@@ -765,12 +904,21 @@ function init() {
         renderFollows();
         schedule();
     };
+    $("checkSet").addEventListener("input", function (ev) { readCheck(ev); schedule(); });
+    $("checkSet").addEventListener("change", function (ev) { readCheck(ev); schedule(); });
+    $("tabCond").onclick = function () { setMode("cond"); $("readOnlyPreview").checked = false; refresh(); };
+    $("tabCheck").onclick = function () { setMode("check"); $("readOnlyPreview").checked = false; refresh(); };
     $("previewLang").onchange = refresh;
     /* submit: the same answers, read-only, with the marks; the layout is the same, so the values are kept */
     $("submitBtn").onclick = function () { submitPreview(true); };
     $("againBtn").onclick = function () { submitPreview(false); };
     $("reloadBtn").onclick = refresh;
-    $("resetBtn").onclick = function () { load(null); refresh(); };
+    /* the defaults of the tab that is open; the other tab keeps its settings */
+    $("resetBtn").onclick = function () {
+        if (S.mode === "check") { S.check = clone(DEFAULTS.check); writeCheck(); }
+        else { var c = S.check; load(null); S.check = c; writeCheck(); }
+        refresh();
+    };
     $("copyBtn").onclick = function () {
         var t = $("code");
         t.select();
@@ -782,7 +930,7 @@ function init() {
 }
 init();
 /* for the tests */
-window.builder = { get state() { return S; }, load: load, refresh: refresh, build: build, modelAnswer: modelAnswer };
+window.builder = { get state() { return S; }, load: load, refresh: refresh, build: build, modelAnswer: modelAnswer, setMode: setMode, criterion: criterion };
 </script>
 </body>
 </html>

@@ -203,6 +203,73 @@ function type(inp, v) { inp.value = v; inp.dispatchEvent(new Event("input", { bu
     W.builder.refresh();
     ok(/tick the correct checkboxes/.test(B.getElementById("warn").textContent), "check: a warning without correct options");
 
+    /* 11. the Checkboxes tab: checkboxes alone */
+    W.builder.load({ lang: "en" });
+    B.getElementById("tabCheck").click();
+    await until(function () { return pf().length === 2 && prev().querySelector(".cm-option input[type=checkbox]"); });
+    code = B.getElementById("code").value;
+    ok(B.body.classList.contains("mode-check") && B.getElementById("follows").offsetParent === null && B.getElementById("checkSet").offsetParent !== null,
+        "tab: the follow-ups hidden, the checkboxes shown");
+    ok(code.indexOf('<div class="cm-check" data-key="0,2">') !== -1 && code.indexOf("cm-mc") === -1 && code.indexOf("cm-follow") === -1, "tab: one cm-check, no cm-mc", code);
+    ok(code.indexOf("{_0}{_1}</span>") !== -1 && code.indexOf('new formulasPartC("cmans1-{mb}", "number")') !== -1, "tab: 2 answers, type number");
+    ok(W.builder.modelAnswer(W.builder.build()).text === "[5, 100]", "tab: model answer [5, 100]", W.builder.modelAnswer(W.builder.build()).text);
+    st = B.getElementById("settings").textContent;
+    ok(st.indexOf("_1/100") !== -1, "tab: criterion _1/100", st);
+    ok(JSON.stringify(pf()) === '["",""]', "tab preview: empty", pf());
+    optionByText("[Option 1]").click();
+    optionByText("[Option 2]").click();
+    ok(JSON.stringify(pf()) === '["3","0"]', "tab preview: options 1+2 -> [3, 0]", pf());
+    optionByText("[Option 3]").click();
+    ok(JSON.stringify(pf()) === '["7","50"]', "tab preview: + option 3 -> [7, 50]", pf());
+    var chkN = B.getElementById("chkN"); chkN.value = "5"; chkN.dispatchEvent(new Event("change", { bubbles: true }));
+    B.querySelectorAll("#chkKeys .chkKey")[4].click();
+    var shuf = B.getElementById("chkShuffle"); shuf.click();
+    var plus = B.getElementById("chkPlus"); type(plus, "40");
+    await sleep(500);
+    code = B.getElementById("code").value;
+    ok(code.indexOf('<div class="cm-check" data-order="{ordS1}" data-key="0,2,4" data-plus="40">') !== -1 && code.indexOf("[Option 5]") !== -1, "tab: 5 options, key, shuffle, plus", code.split("\n")[2]);
+    ok(B.getElementById("settings").textContent.indexOf("ord1 = shuffle([0,1,2,3,4]);") !== -1, "tab: random variable");
+    ok(W.builder.modelAnswer(W.builder.build()).text === "[21, 120]", "tab: model answer [21, 120]", W.builder.modelAnswer(W.builder.build()).text);
+    B.querySelectorAll("#chkKeys .chkKey").forEach(function (c) { if (c.checked) c.click(); });
+    await sleep(400);
+    ok(/Tick the correct options/.test(B.getElementById("warn").textContent), "tab: a warning without correct options");
+    B.querySelectorAll("#chkKeys .chkKey")[1].click();
+    W.builder.state.check.shuffle = false; W.builder.state.check.plus = "";
+    B.getElementById("keepAnswer").checked = false;
+    await sleep(400);
+    W.builder.refresh();
+    await until(function () { return JSON.stringify(pf()) === '["",""]' && prev().querySelector(".cm-option input[type=checkbox]"); });
+    B.getElementById("keepAnswer").checked = true;
+    optionByText("[Option 2]").click(); optionByText("[Option 3]").click();
+    B.getElementById("submitBtn").click();
+    await until(function () { return prev().querySelector(".cm-option input") && prev().querySelector(".cm-option input").disabled; });
+    var mk2 = function (t) { var m = optionByText(t).querySelector(".cm-mark"); return m ? m.textContent : ""; };
+    ok(mk2("[Option 2]") === "✔" && mk2("[Option 3]") === "✘", "tab submit: marks", [mk2("[Option 2]"), mk2("[Option 3]"), pf(), B.getElementById("code").value.split("\n")[2]]);
+    ok(/Grade by the criterion: 0%/.test(B.getElementById("grade").textContent), "tab submit: grade 0% (100 - 100)", B.getElementById("grade").textContent);
+    B.getElementById("againBtn").click();
+    B.getElementById("tabCond").click();
+    await until(function () { return prev().querySelector(".cm-option input[type=radio]"); });
+    ok(!B.body.classList.contains("mode-check") && B.getElementById("code").value.indexOf("cm-mc") !== -1, "tab back: the conditional choice");
+    ok(W.builder.state.check.key.join() === "1", "tab back: the checkboxes settings kept");
+
+    /* 12. the options' direction and LaTeX (code 4) */
+    B.getElementById("tabCheck").click();
+    var cd = B.getElementById("chkDir"); cd.value = "ltr"; cd.dispatchEvent(new Event("change", { bubbles: true }));
+    B.getElementById("chkLatex").click();
+    await sleep(500);
+    code = B.getElementById("code").value;
+    ok(/<div class="cm-check"[^>]* data-dir="ltr" data-latex="1">/.test(code) && code.indexOf('<div class="cm-option">a_{1}</div>') !== -1, "text: check tab ltr + LaTeX, formula placeholders", code.split("\n").slice(1, 4));
+    await until(function () { return prev().querySelector(".cm-text"); });
+    ok(prev().querySelector(".cm-text").getAttribute("dir") === "ltr", "text: the preview has the ltr text");
+    B.getElementById("tabCond").click();
+    var od = B.getElementById("optDir"); od.value = "rtl"; od.dispatchEvent(new Event("change", { bubbles: true }));
+    W.builder.state.follows[0].items.push({ kind: "mc", n: 2, shuffle: false, correct: "", dir: "ltr", latex: true });
+    W.builder.refresh();
+    code = B.getElementById("code").value;
+    ok(code.indexOf('<div class="cm-mc" data-dir="rtl">') !== -1, "text: first choice rtl", code);
+    ok(/<div class="cm-mc" data-dir="ltr" data-latex="1">\n<div class="cm-option">a_\{2\.1\}<\/div>/.test(code), "text: inner choice ltr + LaTeX");
+    ok(!/[<>&]/.test(code.match(/<script>([\s\S]*?)<\/script>/)[1]), "text: the script stays clean");
+
     W.builder.load(null);
     W.builder.refresh();
     document.getElementById("out").textContent = lines.join("\n");
